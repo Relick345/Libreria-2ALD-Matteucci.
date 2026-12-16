@@ -231,6 +231,16 @@ export function ReviewList({ bookReviews, onReply }) {
               </p>
             )}
 
+            {r.gifUrl && (
+              <img
+                src={r.gifUrl}
+                alt="GIF recensione"
+                loading="lazy"
+                decoding="async"
+                className="mb-3 rounded-xl max-w-[200px] max-h-44 object-cover img-outline bg-[var(--bg-subtle)]"
+              />
+            )}
+
             {r.fotoUrl && (
               <button
                 type="button"

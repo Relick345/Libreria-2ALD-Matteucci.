@@ -1,31 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { ImagePlus, Search, X } from 'lucide-react';
+import { ImagePlus, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
-
-const FALLBACK_GIFS = [
-  'https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif',
-  'https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif',
-  'https://media.giphy.com/media/13CoXDiaCcCoyk/giphy.gif',
-  'https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif',
-];
+import { GifPicker } from '../GifPicker';
 
 export function ReplyModal({ target, onClose }) {
   const { inviaCommento } = useLibrary();
   const [testo, setTesto] = useState('');
   const [file, setFile] = useState(null);
-  const [gifQuery, setGifQuery] = useState('');
-  const [gifs, setGifs] = useState(FALLBACK_GIFS);
-  const [loadingGifs, setLoadingGifs] = useState(false);
   const [selectedGif, setSelectedGif] = useState('');
+  const [attachmentTab, setAttachmentTab] = useState('gif');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!target) return;
     setTesto('');
     setFile(null);
-    setGifQuery('');
     setSelectedGif('');
+    setAttachmentTab('gif');
   }, [target]);
 
   useEffect(() => {
@@ -36,39 +28,6 @@ export function ReplyModal({ target, onClose }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [target, onClose]);
-
-  useEffect(() => {
-    if (!target) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoadingGifs(true);
-      try {
-        const GIPHY_KEY = 'GlVGYHqc3SyCEwzSicFXvSEzS3Z3962r';
-        const q = gifQuery.trim();
-        const url = q
-          ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_KEY}&q=${encodeURIComponent(q)}&limit=16&rating=g`
-          : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY_KEY}&limit=16&rating=g`;
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw new Error('Giphy unavailable');
-        const data = await res.json();
-        const urls = (data.data || [])
-          .map((g) => g.images?.fixed_height_small?.url)
-          .filter(Boolean);
-        setGifs(urls.length > 0 ? urls : FALLBACK_GIFS);
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          setGifs(FALLBACK_GIFS);
-        }
-      } finally {
-        setLoadingGifs(false);
-      }
-    }, 400);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [target, gifQuery]);
 
   if (!target) return null;
 
@@ -125,7 +84,7 @@ export function ReplyModal({ target, onClose }) {
 
         <form
           onSubmit={handleSubmit}
-          className="p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto"
+          className="p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto"
         >
           <textarea
             rows={3}
@@ -135,85 +94,69 @@ export function ReplyModal({ target, onClose }) {
             className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base resize-none"
           />
 
-          <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3.5">
-            <div>
-              <label
-                htmlFor="reply-photo"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] mb-1.5"
+          <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAttachmentTab('gif')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold btn-press ${
+                  attachmentTab === 'gif'
+                    ? 'bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-secondary)]'
+                }`}
               >
-                <ImagePlus size={14} strokeWidth={1.75} />
-                Aggiungi foto
-              </label>
-              <input
-                id="reply-photo"
-                type="file"
-                accept="image/*"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-[var(--ink-secondary)]"
-              />
+                <Sparkles size={13} strokeWidth={1.85} />
+                <span>GIF</span>
+                {selectedGif && <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAttachmentTab('foto')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold btn-press ${
+                  attachmentTab === 'foto'
+                    ? 'bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-secondary)]'
+                }`}
+              >
+                <ImagePlus size={13} strokeWidth={1.85} />
+                <span>Foto</span>
+                {file && <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]" />}
+              </button>
             </div>
 
-            <div className="border-t border-[var(--border-subtle)] pt-3">
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="gif-search" className="text-xs font-semibold text-[var(--ink-secondary)]">
-                  Cerca GIF
+            {attachmentTab === 'gif' ? (
+              <GifPicker selectedGif={selectedGif} onSelect={setSelectedGif} />
+            ) : (
+              <div className="space-y-2.5 rounded-xl bg-[var(--bg-card-solid)] p-3 border border-[var(--border-subtle)]">
+                <label
+                  htmlFor="reply-photo"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)]"
+                >
+                  <ImagePlus size={14} strokeWidth={1.75} />
+                  Carica una foto dal dispositivo
                 </label>
-                {selectedGif && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedGif('')}
-                    className="text-xs font-semibold text-[var(--danger-text)] hover:underline"
-                  >
-                    Rimuovi selezione
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <Search
-                  size={15}
-                  strokeWidth={1.75}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"
-                />
                 <input
-                  id="gif-search"
-                  type="text"
-                  value={gifQuery}
-                  onChange={(e) => setGifQuery(e.target.value)}
-                  placeholder="Cerca su GIPHY..."
-                  className="w-full rounded-xl field-input pl-9 pr-3 py-2 text-sm"
+                  id="reply-photo"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-[var(--ink-secondary)]"
                 />
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2 h-36 overflow-y-auto rounded-xl bg-[var(--bg-card-solid)] p-2 border border-[var(--border-subtle)]">
-                {loadingGifs ? (
-                  <div className="col-span-full flex items-center justify-center text-xs font-medium text-[var(--ink-muted)]">
-                    Caricamento GIF...
+                {file && (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-xs font-medium text-[var(--ink-primary)] truncate">{file.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFile(null)}
+                      className="text-xs font-semibold text-[var(--danger-text)] hover:underline shrink-0"
+                    >
+                      Rimuovi
+                    </button>
                   </div>
-                ) : (
-                  gifs.map((url) => {
-                    const isPicked = selectedGif === url;
-                    return (
-                      <button
-                        key={url}
-                        type="button"
-                        onClick={() => setSelectedGif(isPicked ? '' : url)}
-                        className={`relative h-22 rounded-lg overflow-hidden border-2 transition-transform btn-press ${
-                          isPicked ? 'border-[var(--brand)] ring-2 ring-[var(--brand-soft)]' : 'border-transparent'
-                        }`}
-                      >
-                        <img
-                          src={url}
-                          alt="GIF"
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover bg-[var(--bg-subtle)]"
-                        />
-                      </button>
-                    );
-                  })
                 )}
               </div>
-            </div>
+            )}
           </div>
 
           <button

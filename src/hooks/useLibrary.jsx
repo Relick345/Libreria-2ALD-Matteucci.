@@ -527,7 +527,7 @@ export function LibraryProvider({ children }) {
     toast.success('Proposta inviata agli amministratori');
   };
 
-  const inviaRecensione = async ({ libroId, voto, commento, file }) => {
+  const inviaRecensione = async ({ libroId, voto, commento, file, gifUrl }) => {
     if (!voto) throw new Error('Seleziona una valutazione da 1 a 5 stelle.');
     let fotoUrl = '';
     if (file) {
@@ -548,6 +548,7 @@ export function LibraryProvider({ children }) {
       badgeUtente: userData.badge || '',
       voto: Number(voto),
       commento: (commento || '').trim(),
+      gifUrl: gifUrl || '',
       fotoUrl,
       data: serverTimestamp(),
       upvotes: [],
