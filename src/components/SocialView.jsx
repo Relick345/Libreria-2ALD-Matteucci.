@@ -256,7 +256,10 @@ export function SocialView({ onOpenReview, onReply }) {
                   </BookAuraStage>
 
                   <div className="p-2.5 sm:p-4 pt-1.5 sm:pt-2 flex-1 flex flex-col">
-                    <h3 className="font-display font-bold text-[13px] sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2">
+                    <h3
+                      title={book.titolo}
+                      className="font-display font-bold text-[13px] sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
+                    >
                       {book.titolo}
                     </h3>
                     <div className="mt-auto pt-1.5 sm:pt-2">
@@ -291,10 +294,18 @@ export function SocialView({ onOpenReview, onReply }) {
                     className="w-14 aspect-[2/3] rounded-xl shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-display font-bold text-base text-[var(--ink-primary)] truncate">
+                    <h3
+                      title={b.titolo}
+                      className="font-display font-bold text-sm sm:text-base text-[var(--ink-primary)] truncate md:whitespace-normal md:line-clamp-2"
+                    >
                       {b.titolo}
                     </h3>
-                    <p className="text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
+                    <p
+                      title={b.autore}
+                      className="text-xs text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-1"
+                    >
+                      {b.autore}
+                    </p>
                     <button
                       type="button"
                       onClick={() => onOpenReview(b.id)}
@@ -336,7 +347,7 @@ export function SocialView({ onOpenReview, onReply }) {
                     </span>
                     <Avatar src={u.avatar} name={u.nome} size="md" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-[var(--ink-primary)] truncate">
+                      <p title={u.nome} className="font-bold text-sm text-[var(--ink-primary)] truncate md:whitespace-normal">
                         {u.nome}
                         {isMe && ' (Tu)'}
                       </p>
@@ -377,7 +388,7 @@ export function SocialView({ onOpenReview, onReply }) {
                         <Avatar src={u.avatar} name={u.nome} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-sm text-[var(--ink-primary)] truncate">
+                            <span title={u.nome} className="font-bold text-sm text-[var(--ink-primary)] truncate md:whitespace-normal">
                               {u.nome}
                               {isMe && ' (Tu)'}
                             </span>

@@ -5,7 +5,8 @@ import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen } from 'luci
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import { computeBookStats, formatShortDate, isScaduto, resolveUser, tempoRimanente } from '../lib/utils';
-import { BookAuraStage } from './BookCover';
+import { BookAuraStage, BookCover } from './BookCover';
+import { getBookSpineTheme } from '../lib/utils';
 import { StarDisplay } from './StarRating';
 import { ReviewList } from './ReviewThread';
 
@@ -105,13 +106,102 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     }
   };
 
+  const heroHeaderBlock = (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
+      className="text-center md:text-left"
+    >
+      <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2 mb-2">
+        {book.stato === 'disponibile' ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] sm:text-xs font-bold">
+            <Check size={11} strokeWidth={2.3} />
+            Disponibile
+          </span>
+        ) : scaduto ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] sm:text-xs font-bold">
+            <AlertTriangle size={11} strokeWidth={2.2} />
+            Prestito scaduto
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold">
+            <Clock size={11} strokeWidth={2} />
+            In prestito
+          </span>
+        )}
+
+        {book.data_pubblicazione && (
+          <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold tabular-nums">
+            {book.data_pubblicazione}
+          </span>
+        )}
+      </div>
+
+      <h2 className="font-display text-lg sm:text-2xl lg:text-3xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight text-balance">
+        {book.titolo}
+      </h2>
+      <p className="mt-0.5 sm:mt-1 text-xs sm:text-base font-semibold text-[var(--brand-soft-text)]">
+        {book.autore}
+      </p>
+      {owner && (
+        <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[var(--ink-muted)]">
+          Proposto da <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
+        </p>
+      )}
+
+      <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center md:justify-start gap-2">
+        <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)]">
+          <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => toggleWishlist(book.id)}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold transition-colors ${
+            isSaved
+              ? 'bg-[#E11D48] text-white'
+              : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
+          }`}
+        >
+          <motion.span
+            animate={isSaved ? { scale: [1, 1.32, 0.94, 1] } : { scale: 1 }}
+            transition={{ duration: 0.3 }}
+            className="inline-flex"
+          >
+            <Heart size={13} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+          </motion.span>
+          {isSaved ? 'Salvato' : 'Da leggere'}
+        </motion.button>
+
+        {canReview && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => onOpenReview(book.id)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
+          >
+            <PenSquare size={13} strokeWidth={1.75} />
+            Recensisci
+          </motion.button>
+        )}
+      </div>
+    </motion.div>
+  );
+
+  const spineTheme = getBookSpineTheme(book.titolo);
+  const hasHeroImg = Boolean(book.copertina && book.copertina.trim().length > 4);
+
   const innerContent = (
     <div className="flex flex-col h-full overflow-hidden text-[var(--ink-primary)]">
       <div className="flex-1 overflow-y-auto overscroll-contain pb-8">
+        {/* Mobile vertical blurred cover stage */}
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          className="md:hidden"
         >
           <BookAuraStage
             src={book.copertina}
@@ -119,93 +209,58 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             author={book.autore}
             eager
             intensity="hero"
-            className="pt-7 pb-4 px-4 sm:pt-10 sm:pb-6 sm:px-6"
-            coverClassName="w-24 sm:w-38 aspect-[2/3] rounded-xl sm:rounded-2xl"
+            className="pt-7 pb-4 px-4"
+            coverClassName="w-24 aspect-[2/3] rounded-xl"
           />
         </motion.div>
 
-        <div className="px-4 sm:px-7 pt-1.5 sm:pt-2 space-y-4 sm:space-y-6">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.24, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
-            className="text-center sm:text-left"
-          >
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mb-2">
-              {book.stato === 'disponibile' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] sm:text-xs font-bold">
-                  <Check size={11} strokeWidth={2.3} />
-                  Disponibile
-                </span>
-              ) : scaduto ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] sm:text-xs font-bold">
-                  <AlertTriangle size={11} strokeWidth={2.2} />
-                  Prestito scaduto
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold">
-                  <Clock size={11} strokeWidth={2} />
-                  In prestito
-                </span>
-              )}
+        {/* PC Side-by-side Split Blurred Hero */}
+        <div className="hidden md:block relative overflow-hidden">
+          {hasHeroImg ? (
+            <img
+              src={book.copertina}
+              alt=""
+              aria-hidden="true"
+              className="book-aura-blur absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none select-none"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                background: `radial-gradient(circle at 25% 45%, ${spineTheme.bg}75 0%, ${spineTheme.accent}40 48%, transparent 80%)`,
+              }}
+              className="book-aura-blur absolute inset-0 pointer-events-none"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            style={{
+              backgroundImage:
+                'linear-gradient(to bottom, transparent 10%, var(--aura-fade-mid) 58%, var(--bg-card-solid) 100%)',
+            }}
+            className="absolute inset-0 pointer-events-none"
+          />
+          <div className="relative z-10 flex items-center gap-8 px-9 pt-9 pb-7">
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              className="shrink-0"
+            >
+              <BookCover
+                src={book.copertina}
+                title={book.titolo}
+                author={book.autore}
+                eager
+                className="w-40 lg:w-44 aspect-[2/3] rounded-2xl"
+              />
+            </motion.div>
+            <div className="flex-1 min-w-0">{heroHeaderBlock}</div>
+          </div>
+        </div>
 
-              {book.data_pubblicazione && (
-                <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold tabular-nums">
-                  {book.data_pubblicazione}
-                </span>
-              )}
-            </div>
-
-            <h2 className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight text-balance">
-              {book.titolo}
-            </h2>
-            <p className="mt-0.5 sm:mt-1 text-xs sm:text-base font-semibold text-[var(--brand-soft-text)]">
-              {book.autore}
-            </p>
-            {owner && (
-              <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[var(--ink-muted)]">
-                Proposto da <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
-              </p>
-            )}
-
-            <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)]">
-                <StarDisplay rating={stats.average} count={stats.count} size="sm" />
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                onClick={() => toggleWishlist(book.id)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold transition-colors ${
-                  isSaved
-                    ? 'bg-[#E11D48] text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                <motion.span
-                  animate={isSaved ? { scale: [1, 1.32, 0.94, 1] } : { scale: 1 }}
-                  transition={{ duration: 0.3 }}
-                  className="inline-flex"
-                >
-                  <Heart size={13} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
-                </motion.span>
-                {isSaved ? 'Salvato' : 'Da leggere'}
-              </motion.button>
-
-              {canReview && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => onOpenReview(book.id)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
-                >
-                  <PenSquare size={13} strokeWidth={1.75} />
-                  Recensisci
-                </motion.button>
-              )}
-            </div>
-          </motion.div>
+        <div className="px-4 md:px-9 pt-1.5 md:pt-2 space-y-4 sm:space-y-6">
+          <div className="md:hidden">{heroHeaderBlock}</div>
 
           {book.stato === 'noleggiato' && borrower && (
             <div
@@ -325,7 +380,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           aria-modal="true"
           aria-label={book.titolo}
           onClick={(e) => e.stopPropagation()}
-          className="bg-[var(--bg-card-solid)] rounded-3xl w-full max-w-3xl h-[86dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel relative overflow-hidden"
+          className="bg-[var(--bg-card-solid)] rounded-3xl w-full max-w-4xl h-[88dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel relative overflow-hidden"
         >
           <button
             type="button"

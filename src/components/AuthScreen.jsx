@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Download, Eye, EyeOff, ArrowRight, ArrowLeft, Sun, Moon, MailCheck } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  Sun,
+  Moon,
+  MailCheck,
+  BookOpen,
+  Clock,
+  MessageSquareHeart,
+} from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useTheme } from '../hooks/useTheme';
 
@@ -83,36 +95,132 @@ export function AuthScreen({ pwa }) {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-        className="relative z-10 w-full max-w-[400px] sm:max-w-[420px]"
+        className="relative z-10 w-full max-w-[400px] sm:max-w-[420px] lg:max-w-[860px]"
       >
-        <div className="surface-card p-5 sm:p-8 backdrop-blur-md">
-          {/* Friendly Header */}
-          <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
-            <div className="relative shrink-0">
-              <div
-                aria-hidden="true"
-                style={{ backgroundColor: 'var(--brand-glow)' }}
-                className="absolute -inset-1.5 rounded-2xl blur-md"
-              />
-              <img
-                src="./icons/icon-192.png"
-                alt="Libreria 2ALD"
-                className="relative w-11 h-11 sm:w-13 sm:h-13 rounded-xl sm:rounded-2xl img-outline shadow-sm"
-              />
+        <div className="surface-card overflow-hidden backdrop-blur-md lg:grid lg:grid-cols-12">
+          {/* Desktop Editorial Showcase Panel */}
+          <aside
+            style={{
+              backgroundImage: 'linear-gradient(155deg, var(--brand-soft) 0%, var(--bg-subtle) 100%)',
+            }}
+            className="hidden lg:flex lg:col-span-5 flex-col justify-between p-8 border-r border-[var(--border-subtle)]"
+          >
+            <div className="space-y-6">
+              <div className="flex items-center gap-3.5">
+                <div className="relative shrink-0">
+                  <div
+                    aria-hidden="true"
+                    style={{ backgroundColor: 'var(--brand-glow)' }}
+                    className="absolute -inset-2 rounded-2xl blur-lg"
+                  />
+                  <img
+                    src="./icons/icon-192.png"
+                    alt="Libreria 2ALD"
+                    className="relative w-14 h-14 rounded-2xl img-outline shadow-sm"
+                  />
+                </div>
+                <div>
+                  <h1 className="font-display text-[26px] font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
+                    Libreria <span className="text-[var(--brand)]">2ALD</span>
+                  </h1>
+                  <p className="text-xs font-semibold text-[var(--brand-soft-text)] mt-0.5">
+                    Biblioteca di classe
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-[var(--ink-secondary)] leading-relaxed text-pretty">
+                La libreria condivisa della classe, sempre con te: scopri i libri portati dai compagni, prenota in un clic e lascia la tua opinione.
+              </p>
+
+              <div className="space-y-3.5 pt-1">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0 shadow-xs">
+                    <BookOpen size={16} strokeWidth={1.85} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[var(--ink-primary)]">Catalogo aggiornato in tempo reale</p>
+                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                      Vedi subito quali titoli sono disponibili o già in lettura.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0 shadow-xs">
+                    <Clock size={16} strokeWidth={1.85} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[var(--ink-primary)]">Prestiti sotto controllo</p>
+                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                      Conteggio dei giorni rimanenti e lista personale Da leggere.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0 shadow-xs">
+                    <MessageSquareHeart size={16} strokeWidth={1.85} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[var(--ink-primary)]">Recensioni, GIF e classifiche</p>
+                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                      Commenta i libri letti insieme ai compagni e vota i migliori.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div>
-              <h1 className="font-display text-xl sm:text-[26px] font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
-                Libreria 2ALD
-              </h1>
-              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5">
+
+            <p className="text-[11px] font-medium text-[var(--ink-muted)] pt-6 border-t border-[var(--border-subtle)]">
+              Accesso riservato con email reale verificata.
+            </p>
+          </aside>
+
+          {/* Form Panel */}
+          <div className="lg:col-span-7 p-5 sm:p-8 flex flex-col justify-center">
+            {/* Compact Header (shown on mobile/tablet; crisp section title on PC) */}
+            <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6 lg:hidden">
+              <div className="relative shrink-0">
+                <div
+                  aria-hidden="true"
+                  style={{ backgroundColor: 'var(--brand-glow)' }}
+                  className="absolute -inset-1.5 rounded-2xl blur-md"
+                />
+                <img
+                  src="./icons/icon-192.png"
+                  alt="Libreria 2ALD"
+                  className="relative w-11 h-11 sm:w-13 sm:h-13 rounded-xl sm:rounded-2xl img-outline shadow-sm"
+                />
+              </div>
+              <div>
+                <h1 className="font-display text-xl sm:text-[26px] font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
+                  Libreria 2ALD
+                </h1>
+                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5">
+                  {mode === 'reset'
+                    ? 'Recupera l’accesso al tuo account'
+                    : mode === 'login'
+                    ? 'Bentornato nella libreria di classe'
+                    : 'Crea il tuo profilo lettore'}
+                </p>
+              </div>
+            </div>
+
+            <div className="hidden lg:block mb-5">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
                 {mode === 'reset'
-                  ? 'Recupera l’accesso al tuo account'
+                  ? 'Recupera password'
                   : mode === 'login'
-                  ? 'Bentornato nella libreria di classe'
+                  ? 'Accedi al tuo account'
                   : 'Crea il tuo profilo lettore'}
+              </h2>
+              <p className="text-sm text-[var(--ink-secondary)] mt-0.5">
+                {mode === 'reset'
+                  ? 'Inserisci l’email con cui ti sei registrato in classe'
+                  : mode === 'login'
+                  ? 'Bentornato nella libreria 2ALD'
+                  : 'Registrati con la tua email per iniziare a prendere libri'}
               </p>
             </div>
-          </div>
 
           {mode !== 'reset' ? (
             <div className="grid grid-cols-2 p-1 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] mb-4 sm:mb-6 relative">
@@ -300,6 +408,7 @@ export function AuthScreen({ pwa }) {
               {!loading && <ArrowRight size={16} strokeWidth={2} />}
             </motion.button>
           </form>
+          </div>
         </div>
 
         {/* Installazione discreta PWA (rileva dispositivo e browser) */}

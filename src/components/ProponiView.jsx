@@ -143,7 +143,7 @@ export function ProponiView() {
   const coverPreview = filePreview || urlCopertina;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
       <div>
         <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
           Proponi un Libro
@@ -206,10 +206,16 @@ export function ProponiView() {
                   className="w-11 aspect-[2/3] rounded-lg shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[var(--ink-primary)] line-clamp-2 leading-snug">
+                  <p
+                    title={item.title}
+                    className="text-xs sm:text-[13px] font-bold text-[var(--ink-primary)] line-clamp-2 leading-snug"
+                  >
                     {item.title}
                   </p>
-                  <p className="text-[11px] text-[var(--ink-secondary)] truncate mt-0.5">
+                  <p
+                    title={item.author || 'Autore sconosciuto'}
+                    className="text-[11px] text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-1 mt-0.5"
+                  >
                     {item.author || 'Autore sconosciuto'}
                     {item.year ? ` · ${item.year}` : ''}
                   </p>

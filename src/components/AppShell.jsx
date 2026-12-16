@@ -85,18 +85,18 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
 
       {/* Sticky Translucent Header */}
       <header className="sticky top-0 z-40 chrome-translucent border-b border-[var(--border-subtle)] pt-safe">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => onChangeTab('catalogo')}
-            className="flex items-center gap-2 sm:gap-2.5 text-left btn-press min-w-0"
+            className="flex items-center gap-2 sm:gap-2.5 text-left btn-press shrink-0 whitespace-nowrap"
           >
             <img
               src="./icons/icon-192.png"
               alt="Libreria 2ALD"
               className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl img-outline shrink-0 shadow-xs"
             />
-            <span className="font-display text-base sm:text-xl font-bold tracking-tight text-[var(--ink-primary)] truncate">
+            <span className="font-display text-base sm:text-xl font-bold tracking-tight text-[var(--ink-primary)] whitespace-nowrap">
               Libreria <span className="text-[var(--brand)]">2ALD</span>
             </span>
           </button>
@@ -104,7 +104,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
           {/* Desktop Navigation */}
           <nav
             aria-label="Navigazione principale"
-            className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)]"
+            className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)] shrink-0"
           >
             {desktopTabs.map((tab) => {
               const Icon = tab.icon;
@@ -114,7 +114,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                   key={tab.id}
                   type="button"
                   onClick={() => onChangeTab(tab.id)}
-                  className={`relative z-10 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors btn-press ${
+                  className={`relative z-10 inline-flex items-center gap-1.5 lg:gap-2 md:px-2.5 lg:px-3.5 py-2 rounded-xl md:text-xs lg:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors btn-press ${
                     isActive
                       ? 'text-white'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -243,14 +243,15 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             <button
               type="button"
               onClick={onOpenProfile}
-              className="flex items-center gap-2 pl-1 pr-1.5 sm:pl-1.5 sm:pr-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] btn-press"
+              title={displayName}
+              className="flex items-center gap-2 pl-1 pr-1.5 sm:pl-1.5 sm:pr-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] btn-press shrink-0"
             >
               <Avatar src={userData.avatar} name={displayName} size="sm" />
-              <span className="hidden lg:inline text-xs font-bold text-[var(--ink-primary)] max-w-[140px] truncate">
+              <span className="hidden lg:inline text-xs font-bold text-[var(--ink-primary)] max-w-[190px] xl:max-w-[230px] truncate">
                 {displayName}
               </span>
               {userData.badge && (
-                <span className="hidden xl:inline px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase">
+                <span className="hidden lg:inline px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase whitespace-nowrap">
                   {userData.badge}
                 </span>
               )}
@@ -278,7 +279,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-7 pb-22 md:pb-12">
+      <main className="relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-7 pb-22 md:pb-12">
         {children}
       </main>
 

@@ -308,7 +308,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                 return (
                   <tr key={b.id} className={scaduto ? 'bg-[var(--danger-soft)]/50' : ''}>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-3 max-w-[240px]">
+                      <div className="flex items-center gap-3 max-w-[240px] md:max-w-[360px] lg:max-w-[440px]">
                         <BookCover
                           src={b.copertina}
                           title={b.titolo}
@@ -317,8 +317,18 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           className="w-8 aspect-[2/3] rounded shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="font-bold text-[var(--ink-primary)] truncate">{b.titolo}</p>
-                          <p className="text-[11px] text-[var(--ink-muted)] truncate">{b.autore}</p>
+                          <p
+                            title={b.titolo}
+                            className="font-bold text-[var(--ink-primary)] truncate lg:whitespace-normal lg:line-clamp-2"
+                          >
+                            {b.titolo}
+                          </p>
+                          <p
+                            title={b.autore}
+                            className="text-[11px] text-[var(--ink-muted)] truncate lg:whitespace-normal lg:line-clamp-1"
+                          >
+                            {b.autore}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -457,7 +467,10 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <Avatar src={u.avatar} name={u.nome} size="sm" />
-                        <span className="font-bold text-[var(--ink-primary)] max-w-[160px] truncate">
+                        <span
+                          title={u.nome}
+                          className="font-bold text-[var(--ink-primary)] max-w-[160px] md:max-w-[240px] lg:max-w-none truncate lg:whitespace-normal"
+                        >
                           {u.nome}
                         </span>
                         {u.badge && (
@@ -487,7 +500,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                       </span>
                     </td>
 
-                    <td className="px-4 py-3 text-[var(--ink-secondary)] max-w-[200px] truncate">{u.email}</td>
+                    <td
+                      title={u.email}
+                      className="px-4 py-3 text-[var(--ink-secondary)] max-w-[200px] md:max-w-[300px] lg:max-w-none truncate lg:whitespace-normal"
+                    >
+                      {u.email}
+                    </td>
 
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">

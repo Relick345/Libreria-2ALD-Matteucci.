@@ -12,6 +12,7 @@ import {
   Star,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
@@ -177,8 +178,8 @@ export function CatalogoView({ onSelectBook }) {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Friendly Greeting */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      {/* Friendly Greeting + Desktop Quick-Stats Strip */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
             {timeGreeting}, {firstName}
@@ -193,6 +194,20 @@ export function CatalogoView({ onSelectBook }) {
               {counts.available === 1 ? 'libro disponibile ora' : 'libri disponibili ora'} su {counts.total}
             </span>
           </div>
+        </div>
+
+        <div className="hidden md:flex items-center gap-2 text-xs font-semibold tabular-nums shrink-0">
+          <span className="px-3 py-1.5 rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)]">
+            {counts.available} disponibili
+          </span>
+          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]">
+            {counts.loaned} in prestito
+          </span>
+          {counts.saved > 0 && (
+            <span className="px-3 py-1.5 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)]">
+              {counts.saved} da leggere
+            </span>
+          )}
         </div>
       </div>
 
@@ -252,7 +267,7 @@ export function CatalogoView({ onSelectBook }) {
                   <div
                     key={b.id}
                     onClick={() => onSelectBook(b.id)}
-                    className="snap-start shrink-0 w-[218px] sm:w-[295px] surface-card-interactive overflow-hidden flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-3 cursor-pointer group"
+                    className="snap-start shrink-0 w-[218px] sm:w-[325px] lg:w-[355px] surface-card-interactive overflow-hidden flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-3.5 cursor-pointer group"
                   >
                     <BookAuraStage
                       src={b.copertina}
@@ -281,10 +296,18 @@ export function CatalogoView({ onSelectBook }) {
                           {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
                         </span>
                       </div>
-                      <h3 className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                      <h3
+                        title={b.titolo}
+                        className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
+                      >
                         {b.titolo}
                       </h3>
-                      <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
+                      <p
+                        title={b.autore}
+                        className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2 mt-0.5"
+                      >
+                        {b.autore}
+                      </p>
                       <div className="mt-1.5 sm:mt-2">
                         <StarDisplay rating={stats.average} count={stats.count} size="xs" />
                       </div>
@@ -350,13 +373,18 @@ export function CatalogoView({ onSelectBook }) {
               aria-label="Ordina catalogo"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="w-[122px] sm:w-48 appearance-none rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] pl-8 sm:pl-9 pr-4 sm:pr-8 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold focus:outline-2 focus:outline-[var(--brand)]"
+              className="w-[122px] sm:w-52 appearance-none rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] pl-8 sm:pl-9 pr-6 sm:pr-9 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold focus:outline-2 focus:outline-[var(--brand)]"
             >
-              <option value="titolo">Ordine A-Z</option>
-              <option value="voto">Voto più alto</option>
+              <option value="titolo">Ordine alfabetico</option>
+              <option value="voto">Valutazione più alta</option>
               <option value="recensioni">Più discussi</option>
-              <option value="anno">Anno uscita</option>
+              <option value="anno">Anno di uscita</option>
             </select>
+            <ChevronDown
+              size={14}
+              strokeWidth={1.75}
+              className="hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"
+            />
           </div>
         </div>
 
@@ -506,10 +534,16 @@ export function CatalogoView({ onSelectBook }) {
                 </BookAuraStage>
 
                 <div className="p-2.5 sm:p-5 pt-1.5 sm:pt-3 flex flex-col flex-1">
-                  <h2 className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                  <h2
+                    title={b.titolo}
+                    className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
+                  >
                     {b.titolo}
                   </h2>
-                  <p className="mt-0.5 sm:mt-1 text-[10.5px] sm:text-xs font-medium text-[var(--ink-secondary)] truncate">
+                  <p
+                    title={b.autore}
+                    className="mt-0.5 sm:mt-1 text-[10.5px] sm:text-xs font-medium text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2"
+                  >
                     {b.autore}
                     {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
                   </p>
@@ -519,7 +553,7 @@ export function CatalogoView({ onSelectBook }) {
                   </div>
 
                   {b.trama && (
-                    <p className="hidden sm:line-clamp-2 mt-2.5 text-xs text-[var(--ink-muted)] leading-relaxed text-pretty">
+                    <p className="hidden sm:line-clamp-2 lg:line-clamp-3 mt-2.5 text-xs text-[var(--ink-muted)] leading-relaxed text-pretty">
                       {b.trama}
                     </p>
                   )}
@@ -560,13 +594,15 @@ export function CatalogoView({ onSelectBook }) {
                       </motion.button>
                     ) : (
                       <div
-                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-[10.5px] sm:text-xs ${
+                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row md:flex-wrap sm:items-center justify-between gap-0.5 sm:gap-2 text-[10.5px] sm:text-xs ${
                           scaduto
                             ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                             : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                         }`}
                       >
-                        <span className="font-semibold truncate">{borrower?.nome || 'In lettura'}</span>
+                        <span title={borrower?.nome || 'In lettura'} className="font-semibold truncate md:whitespace-normal">
+                          {borrower?.nome || 'In lettura'}
+                        </span>
                         <span className="font-extrabold tabular-nums shrink-0">
                           {tempoRimanente(b.scadenza, now)}
                         </span>

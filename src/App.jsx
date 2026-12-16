@@ -53,6 +53,28 @@ function AppContent() {
     if (tab === 'god' && !isGod) setTab('catalogo');
   }, [tab, isAdmin, isGod]);
 
+  useEffect(() => {
+    const mqDesktop = window.matchMedia?.('(min-width: 768px)');
+    const mqWide = window.matchMedia?.('(min-width: 1024px)');
+    const mqFinePointer = window.matchMedia?.('(pointer: fine)');
+    const updateDeviceAttr = () => {
+      const isDesktopWidth = Boolean(mqDesktop?.matches);
+      const isWideFine = Boolean(mqWide?.matches && mqFinePointer?.matches);
+      const isPhoneOS = pwa.deviceInfo.isAppleMobile || pwa.deviceInfo.os === 'android';
+      const isDesktop = isWideFine || (isDesktopWidth && !isPhoneOS);
+      document.documentElement.dataset.device = isDesktop ? 'desktop' : 'mobile';
+    };
+    updateDeviceAttr();
+    mqDesktop?.addEventListener?.('change', updateDeviceAttr);
+    mqWide?.addEventListener?.('change', updateDeviceAttr);
+    mqFinePointer?.addEventListener?.('change', updateDeviceAttr);
+    return () => {
+      mqDesktop?.removeEventListener?.('change', updateDeviceAttr);
+      mqWide?.removeEventListener?.('change', updateDeviceAttr);
+      mqFinePointer?.removeEventListener?.('change', updateDeviceAttr);
+    };
+  }, [pwa.deviceInfo.isAppleMobile, pwa.deviceInfo.os]);
+
   const handleChangeTab = (nextTab) => {
     setTab(nextTab);
     touchActive();

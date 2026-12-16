@@ -104,10 +104,18 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       coverClassName="w-12 sm:w-15 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                      <h3
+                        title={b.titolo}
+                        className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
+                      >
                         {b.titolo}
                       </h3>
-                      <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-secondary)] mt-0.5 truncate">{b.autore}</p>
+                      <p
+                        title={b.autore}
+                        className="text-[11px] sm:text-xs font-medium text-[var(--ink-secondary)] mt-0.5 truncate md:whitespace-normal md:line-clamp-2"
+                      >
+                        {b.autore}
+                      </p>
                       <p className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)] mt-1.5 sm:mt-2 tabular-nums">
                         Scadenza: {formatShortDate(b.scadenza)}
                       </p>
@@ -178,7 +186,10 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   >
                     {r.tipo === 'nuovo_libro' ? 'Proposta libro' : 'Richiesta prestito'}
                   </span>
-                  <p className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate">
+                  <p
+                    title={r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
+                    className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate md:whitespace-normal md:line-clamp-2"
+                  >
                     {r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
                   </p>
                 </div>
@@ -212,8 +223,18 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   className="w-11 sm:w-12 aspect-[2/3] rounded-lg shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate">{b.titolo}</p>
-                  <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
+                  <p
+                    title={b.titolo}
+                    className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate md:whitespace-normal md:line-clamp-2"
+                  >
+                    {b.titolo}
+                  </p>
+                  <p
+                    title={b.autore}
+                    className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-1"
+                  >
+                    {b.autore}
+                  </p>
                   <span
                     className={`inline-block mt-0.5 sm:mt-1 text-[10.5px] sm:text-[11px] font-bold ${
                       b.stato === 'disponibile' ? 'text-[var(--ok-text)]' : 'text-[var(--warn-text)]'
@@ -267,12 +288,18 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
+                      title={b.titolo}
                       onClick={() => onSelectBook(b.id)}
-                      className="text-left font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] truncate block w-full"
+                      className="text-left font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] truncate md:whitespace-normal md:line-clamp-2 block w-full"
                     >
                       {b.titolo}
                     </button>
-                    <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
+                    <p
+                      title={b.autore}
+                      className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-1"
+                    >
+                      {b.autore}
+                    </p>
                   </div>
                   {!reviewed ? (
                     <button
@@ -324,12 +351,18 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
+                        title={b.titolo}
                         onClick={() => onSelectBook(b.id)}
-                        className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] text-left line-clamp-2"
+                        className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] text-left line-clamp-2 md:line-clamp-3"
                       >
                         {b.titolo}
                       </button>
-                      <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
+                      <p
+                        title={b.autore}
+                        className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2 mt-0.5"
+                      >
+                        {b.autore}
+                      </p>
                       <span
                         className={`inline-block mt-1.5 sm:mt-2 px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold uppercase ${
                           b.stato === 'disponibile'
