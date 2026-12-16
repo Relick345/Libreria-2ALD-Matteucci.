@@ -8,7 +8,6 @@ export function detectDeviceAndBrowser(
   const ua = String(userAgent || '');
   const plat = String(platform || '');
 
-  // Detect OS / Device
   let os = 'other';
   if (/iPad/.test(ua) || (plat === 'MacIntel' && maxTouchPoints > 1)) {
     os = 'ipados';
@@ -24,10 +23,8 @@ export function detectDeviceAndBrowser(
     os = 'linux';
   }
 
-  // Detect in-app webview browsers (Instagram, WhatsApp, TikTok, Facebook, etc.)
   const isInAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Bytedance|Snapchat|Line\/|;\s*wv\)/i.test(ua);
 
-  // Detect Browser
   let browser = 'other';
   if (isInAppBrowser) {
     browser = 'inapp';
@@ -81,7 +78,9 @@ export function detectDeviceAndBrowser(
 }
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [deferredPrompt, setDeferredPrompt] = useState(() =>
+    typeof window !== 'undefined' ? window.__pwaDeferredPrompt || null : null
+  );
   const [isStandalone, setIsStandalone] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
@@ -95,30 +94,43 @@ export function usePWAInstall() {
     };
     checkStandalone();
 
+    const syncFromWindow = () => {
+      if (window.__pwaDeferredPrompt) {
+        setDeferredPrompt(window.__pwaDeferredPrompt);
+      }
+    };
+    syncFromWindow();
+
     const handleBeforeInstall = (e) => {
       e.preventDefault();
+      window.__pwaDeferredPrompt = e;
       setDeferredPrompt(e);
     };
 
     const handleAppInstalled = () => {
+      window.__pwaDeferredPrompt = null;
       setDeferredPrompt(null);
       setIsStandalone(true);
       setShowGuide(false);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('pwa-prompt-ready', syncFromWindow);
     window.addEventListener('appinstalled', handleAppInstalled);
     const mq = window.matchMedia?.('(display-mode: standalone)');
     mq?.addEventListener?.('change', checkStandalone);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('pwa-prompt-ready', syncFromWindow);
       window.removeEventListener('appinstalled', handleAppInstalled);
       mq?.removeEventListener?.('change', checkStandalone);
     };
   }, []);
 
-  const canPromptNative = Boolean(deferredPrompt);
+  const activePrompt =
+    deferredPrompt || (typeof window !== 'undefined' ? window.__pwaDeferredPrompt : null);
+  const canPromptNative = Boolean(activePrompt);
   const isIOSSafari = deviceInfo.isAppleMobile && deviceInfo.browser === 'safari';
   const canInstall = !isStandalone;
 
@@ -127,18 +139,24 @@ export function usePWAInstall() {
   }, []);
 
   const triggerInstall = useCallback(async () => {
-    if (deferredPrompt) {
+    const promptEvent =
+      deferredPrompt || (typeof window !== 'undefined' ? window.__pwaDeferredPrompt : null);
+
+    if (promptEvent) {
+      setDeferredPrompt(null);
+      if (typeof window !== 'undefined') window.__pwaDeferredPrompt = null;
       try {
-        deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          setDeferredPrompt(null);
-          return;
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setShowGuide(false);
         }
       } catch {
-        // Fallback to visual guide if native prompt fails or was dismissed
+        setShowGuide(true);
       }
+      return;
     }
+
     setShowGuide(true);
   }, [deferredPrompt]);
 

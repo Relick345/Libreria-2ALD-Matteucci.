@@ -17,48 +17,50 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-function getStepsForPlatform(tab, browser) {
+function getStepsForPlatform(tab, deviceInfo) {
+  const { browser, os } = deviceInfo;
+
   if (tab === 'ios') {
     if (browser === 'chrome') {
       return {
-        subtitle: 'Passaggi per Chrome su iPhone e iPad',
+        subtitle: 'Passaggi per Google Chrome su iPhone e iPad',
         steps: [
           {
             icon: Share,
-            title: '1. Tocca Condividi in alto a destra',
-            desc: 'Premi l’icona quadrata con la freccia verso l’alto nella barra degli indirizzi di Chrome.',
+            title: '1. Tocca Condividi nella barra degli indirizzi',
+            desc: 'Premi l’icona quadrata con la freccia verso l’alto in alto a destra accanto al link.',
           },
           {
             icon: PlusSquare,
-            title: '2. Seleziona "Aggiungi alla schermata Home"',
-            desc: 'Scorri il foglio di condivisione verso il basso finché trovi "Aggiungi alla schermata Home".',
+            title: '2. Scegli "Aggiungi alla schermata Home"',
+            desc: 'Scorri verso il basso l’elenco delle opzioni e tocca "Aggiungi alla schermata Home".',
           },
           {
             icon: CheckCircle2,
-            title: '3. Conferma e apri dalla Home',
-            desc: 'Se non vedi l’opzione in Chrome, copia il link e aprilo con Safari per l’installazione migliore su iOS.',
+            title: '3. Tocca "Aggiungi" (o usa Safari)',
+            desc: 'Conferma in alto a destra. Se non vedi l’opzione su Chrome, copia il link e aprilo in Safari.',
           },
         ],
       };
     }
 
     return {
-      subtitle: 'Passaggi rapidi in Safari su iPhone e iPad',
+      subtitle: 'Passaggi ufficiali in Safari su iPhone e iPad (iOS 17 / 18 / 26)',
       steps: [
         {
           icon: Share,
-          title: '1. Tocca il tasto Condividi',
-          desc: 'Premi l’icona con il quadrato e la freccia verso l’alto nella barra in basso (o in alto su iPad).',
+          title: '1. Apri il menu Condividi',
+          desc: 'Tocca il tasto Condividi (quadrato con freccia verso l’alto) nella barra in basso. Su iOS recente, se non lo vedi subito, tocca i puntini ••• / menu pagina nella barra indirizzi e scegli Condividi.',
         },
         {
           icon: PlusSquare,
-          title: '2. Scegli "Aggiungi alla schermata Home"',
-          desc: 'Scorri il menu verso il basso (o tocca "Altro") e seleziona l’icona con il simbolo +.',
+          title: '2. Tocca "Aggiungi alla schermata Home"',
+          desc: 'Scorri verso il basso nel pannello fino a trovare "Aggiungi alla schermata Home" (se non c’è, scorri in fondo su Modifica azioni per aggiungerla).',
         },
         {
           icon: CheckCircle2,
-          title: '3. Tocca "Aggiungi" in alto a destra',
-          desc: 'Libreria 2ALD apparirà tra le tue app con icona dedicata, schermo intero e avvio immediato.',
+          title: '3. Attiva "Apri come app web" e tocca Aggiungi',
+          desc: 'Controlla che l’interruttore "Apri come app web" sia attivo, poi tocca Aggiungi in alto a destra per avere icona e schermo intero.',
         },
       ],
     };
@@ -72,17 +74,17 @@ function getStepsForPlatform(tab, browser) {
           {
             icon: Menu,
             title: '1. Apri il menu ≡ in basso a destra',
-            desc: 'Tocca le tre linee orizzontali nella barra inferiore di Samsung Internet.',
+            desc: 'Tocca le tre linee orizzontali nella barra inferiore (oppure l’icona + nella barra indirizzi).',
           },
           {
             icon: PlusSquare,
-            title: '2. Tocca "Aggiungi pagina a"',
-            desc: 'Seleziona "Schermata Home" (oppure tocca l’icona di download + nella barra degli indirizzi).',
+            title: '2. Scegli "Aggiungi pagina a" → "Schermata Home"',
+            desc: 'Seleziona Schermata Home (o "Installa app" se mostrato dal browser).',
           },
           {
             icon: CheckCircle2,
             title: '3. Conferma con "Aggiungi"',
-            desc: 'L’icona di Libreria 2ALD verrà salvata subito tra le app del telefono.',
+            desc: 'Libreria 2ALD apparirà tra le tue app con icona dedicata.',
           },
         ],
       };
@@ -94,64 +96,105 @@ function getStepsForPlatform(tab, browser) {
         steps: [
           {
             icon: MoreVertical,
-            title: '1. Apri il menu con i tre puntini',
-            desc: 'Tocca il pulsante con i tre puntini verticali accanto alla barra dell’indirizzo.',
+            title: '1. Tocca i tre puntini ⋮',
+            desc: 'Apri il menu accanto alla barra degli indirizzi di Firefox.',
           },
           {
             icon: Download,
-            title: '2. Scegli "Installa" o "Aggiungi a schermata Home"',
-            desc: 'Troverai la voce direttamente dentro il menu di Firefox.',
+            title: '2. Tocca "Installa" o "Aggiungi a schermata Home"',
+            desc: 'Trovi la voce direttamente dentro il menu di Firefox.',
           },
           {
             icon: CheckCircle2,
-            title: '3. Conferma l’installazione',
-            desc: 'Potrai aprire Libreria 2ALD come una vera app a tutto schermo.',
+            title: '3. Conferma l’aggiunta',
+            desc: 'Potrai aprire la libreria a schermo intero dalla Home.',
           },
         ],
       };
     }
 
     return {
-      subtitle: `Passaggi per ${browser === 'edge' ? 'Edge' : 'Chrome'} su Android`,
+      subtitle: `Passaggi per ${browser === 'edge' ? 'Microsoft Edge' : 'Google Chrome'} su Android`,
       steps: [
         {
           icon: MoreVertical,
           title: '1. Tocca il menu ⋮ in alto a destra',
-          desc: 'Apri il menu con i tre puntini verticali nella barra superiore del browser.',
+          desc: 'Apri il menu con i tre puntini verticali accanto alla barra dell’indirizzo.',
         },
         {
           icon: Download,
-          title: '2. Seleziona "Installa app" o "Aggiungi a schermata Home"',
-          desc: 'Se il browser la riconosce come app, vedrai subito la voce dedicata "Installa app".',
+          title: '2. Scegli "Aggiungi a schermata Home" → "Installa"',
+          desc: 'In Chrome/Edge comparirà "Installa app" (o "Aggiungi a schermata Home" → "Installa").',
         },
         {
           icon: CheckCircle2,
           title: '3. Conferma con "Installa"',
-          desc: 'Libreria 2ALD si aprirà a schermo intero senza barra del browser.',
+          desc: 'Verrà installata come vera app Android a schermo intero e senza barra del browser.',
         },
       ],
     };
   }
 
   // Desktop (Windows / macOS / Linux)
-  if (browser === 'safari') {
+  if (browser === 'safari' && os === 'macos') {
     return {
-      subtitle: 'Passaggi per Safari su Mac (macOS Sonoma o successivo)',
+      subtitle: 'Passaggi esatti per Safari su Mac (macOS Sonoma o successivo)',
       steps: [
         {
           icon: Compass,
-          title: '1. Apri il menu "File" in alto',
-          desc: 'Nella barra dei menu di Safari in alto a sinistra clicca su File (oppure Condividi nella barra strumenti).',
+          title: '1. Clicca "File" in alto (o il tasto Condividi)',
+          desc: 'Nella barra dei menu in alto di Safari apri File, oppure clicca Condividi nella barra degli strumenti.',
         },
         {
           icon: PlusSquare,
-          title: '2. Clicca su "Aggiungi al Dock..."',
-          desc: 'Mac creerà un’app autonoma di Libreria 2ALD pronta nel tuo Dock.',
+          title: '2. Scegli "Aggiungi al Dock..."',
+          desc: 'macOS creerà un’app autonoma di Libreria 2ALD con icona e finestra dedicata.',
         },
         {
           icon: CheckCircle2,
-          title: '3. Conferma con "Aggiungi"',
-          desc: 'Potrai lanciarla da Spotlight o dal Dock come qualsiasi altra applicazione.',
+          title: '3. Conferma cliccando "Aggiungi"',
+          desc: 'Da quel momento potrai avviarla direttamente dal Dock o da Spotlight.',
+        },
+      ],
+    };
+  }
+
+  if (browser === 'edge') {
+    return {
+      subtitle: 'Passaggi esatti per Microsoft Edge su PC / Mac',
+      steps: [
+        {
+          icon: Download,
+          title: '1. Icona App nella barra indirizzi o menu ···',
+          desc: 'Clicca l’icona "App disponibile" (+ / quadratini) a destra nella barra indirizzi, oppure clicca ··· (Impostazioni e altro) in alto a destra.',
+        },
+        {
+          icon: Monitor,
+          title: '2. Scegli "App" → "Installa questo sito come app"',
+          desc: 'Nel menu ··· passa su "App" e clicca "Installa questo sito come app" (o "Installa Libreria 2ALD").',
+        },
+        {
+          icon: CheckCircle2,
+          title: '3. Conferma cliccando "Installa"',
+          desc: 'Si aprirà in una finestra app autonoma e potrai fissarla sulla barra delle applicazioni o nel menu Start.',
+        },
+      ],
+    };
+  }
+
+  if (browser === 'opera') {
+    return {
+      subtitle: 'Passaggi esatti per Opera su PC / Mac',
+      steps: [
+        {
+          icon: Download,
+          title: '1. Icona di installazione nella barra indirizzi',
+          desc: 'Clicca l’icona dello schermo con freccia a destra nella barra URL, oppure apri menu Opera → Pagina.',
+        },
+        {
+          icon: CheckCircle2,
+          title: '2. Clicca "Installa app"',
+          desc: 'Conferma nel popup: Opera aprirà Libreria 2ALD come applicazione indipendente.',
         },
       ],
     };
@@ -159,39 +202,39 @@ function getStepsForPlatform(tab, browser) {
 
   if (browser === 'firefox') {
     return {
-      subtitle: 'Nota per Firefox su computer',
+      subtitle: 'Nota per Firefox su PC / Mac',
       steps: [
         {
           icon: Monitor,
-          title: '1. Apri con Chrome o Microsoft Edge',
-          desc: 'Firefox desktop non supporta ancora l’installazione diretta delle Web App come app autonome.',
+          title: '1. Firefox desktop non installa le Web App direttamente',
+          desc: 'Al momento Firefox su computer non include il popup nativo per installare i siti come app indipendenti.',
         },
         {
-          icon: Download,
-          title: '2. Oppure trascina l’indirizzo sul Desktop',
-          desc: 'Puoi copiare il link qui sotto e aprirlo in Chrome/Edge per installarla con un clic, o salvarlo nei preferiti.',
+          icon: Copy,
+          title: '2. Copia il link e aprilo in Chrome o Edge',
+          desc: 'Su Chrome o Microsoft Edge il tasto "App" aprirà subito il popup di installazione su Windows/Mac.',
         },
       ],
     };
   }
 
   return {
-    subtitle: `Passaggi per ${browser === 'edge' ? 'Microsoft Edge' : 'Google Chrome'} su PC o Mac`,
+    subtitle: 'Passaggi esatti per Google Chrome su PC / Mac',
     steps: [
       {
         icon: Download,
-        title: '1. Guarda a destra nella barra indirizzi',
-        desc: 'Clicca sulla piccola icona di installazione (schermo con freccia o +) alla destra dell’URL.',
+        title: '1. Icona di installazione a destra dell’indirizzo o menu ⋮',
+        desc: 'Guarda a destra dentro la barra dell’indirizzo se vedi l’icona dello schermo con la freccia in giù, altrimenti clicca i tre puntini ⋮ in alto a destra.',
       },
       {
         icon: MoreHorizontal,
-        title: '2. Oppure apri il menu del browser',
-        desc: 'Vai su "Trasmetti, salva e condividi" → "Installa Libreria 2ALD" (o "App" in Edge).',
+        title: '2. Vai su "Trasmetti, salva e condividi" → "Installa pagina come app..."',
+        desc: 'Nel menu ⋮ apri "Trasmetti, salva e condividi" e clicca "Installa pagina come app..." (o "Installa Libreria 2ALD...").',
       },
       {
         icon: CheckCircle2,
-        title: '3. Conferma con "Installa"',
-        desc: 'Si aprirà in una finestra dedicata e verrà aggiunta tra le app del sistema.',
+        title: '3. Conferma cliccando "Installa"',
+        desc: 'Si aprirà subito in una finestra dedicata come una vera app desktop e verrà salvata tra le applicazioni del PC.',
       },
     ],
   };
@@ -221,7 +264,7 @@ export function InstallGuideModal({ open, onClose, pwa }) {
 
   if (!open) return null;
 
-  const { subtitle, steps } = getStepsForPlatform(activeTab, deviceInfo.browser);
+  const { subtitle, steps } = getStepsForPlatform(activeTab, deviceInfo);
   const platformTabs = [
     { id: 'ios', label: 'iPhone / iPad' },
     { id: 'android', label: 'Android' },
@@ -231,9 +274,9 @@ export function InstallGuideModal({ open, onClose, pwa }) {
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      toast.success('Link copiato! Aprilo in Safari o Chrome per installare l’app.');
+      toast.success('Link copiato! Aprilo nel browser per installare l’app.');
     } catch {
-      toast.info('Copia l’indirizzo dalla barra del browser per aprirlo in Safari o Chrome.');
+      toast.info('Copia l’indirizzo dalla barra del browser.');
     }
   };
 
@@ -261,7 +304,7 @@ export function InstallGuideModal({ open, onClose, pwa }) {
             />
             <div className="min-w-0">
               <h2 id="install-guide-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-snug">
-                Metti Libreria 2ALD nella Home
+                Installa o aggiungi alla Home
               </h2>
               <p className="text-[11px] font-semibold text-[var(--brand-soft-text)] mt-0.5 truncate">
                 Rilevato: {deviceInfo.osLabel} · {deviceInfo.browserLabel}
@@ -283,10 +326,10 @@ export function InstallGuideModal({ open, onClose, pwa }) {
             <button
               type="button"
               onClick={pwa.triggerInstall}
-              className="w-full py-3 px-4 rounded-2xl btn-brand font-semibold text-sm flex items-center justify-center gap-2"
+              className="w-full py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl btn-brand font-semibold text-sm flex items-center justify-center gap-2"
             >
               <Download size={17} strokeWidth={2} />
-              <span>Installa subito con un tocco</span>
+              <span>Installa subito con un clic</span>
             </button>
           )}
 
@@ -295,7 +338,7 @@ export function InstallGuideModal({ open, onClose, pwa }) {
               <div className="flex items-start gap-2.5">
                 <AlertTriangle size={16} strokeWidth={2} className="shrink-0 mt-0.5" />
                 <p className="text-xs font-medium leading-relaxed text-pretty">
-                  Hai aperto il sito dentro un’app (es. WhatsApp o Instagram). Per aggiungerlo alla Home, apri questo link in{' '}
+                  Hai aperto il sito dentro un’app (es. WhatsApp o Instagram). Per installarla, apri questo link in{' '}
                   <strong>{deviceInfo.isAppleMobile ? 'Safari' : 'Chrome'}</strong>.
                 </p>
               </div>
@@ -348,7 +391,9 @@ export function InstallGuideModal({ open, onClose, pwa }) {
           </div>
 
           <div className="flex items-center gap-2 pt-1">
-            {(deviceInfo.isInAppBrowser || (activeTab === 'ios' && deviceInfo.browser === 'chrome') || (activeTab === 'desktop' && deviceInfo.browser === 'firefox')) && (
+            {(deviceInfo.isInAppBrowser ||
+              (activeTab === 'ios' && deviceInfo.browser === 'chrome') ||
+              (activeTab === 'desktop' && deviceInfo.browser === 'firefox')) && (
               <button
                 type="button"
                 onClick={handleCopyLink}

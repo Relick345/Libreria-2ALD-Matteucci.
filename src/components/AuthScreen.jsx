@@ -260,8 +260,11 @@ export function AuthScreen({ pwa }) {
               onClick={pwa.triggerInstall}
               className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
             >
+              {pwa.canPromptNative && (
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
+              )}
               <Download size={13} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
-              <span>Aggiungi alla Home</span>
+              <span>{pwa.canPromptNative ? "Installa l'app" : 'Aggiungi alla Home'}</span>
               <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[10px] font-bold">
                 {pwa.deviceInfo?.osLabel} · {pwa.deviceInfo?.browserLabel}
               </span>

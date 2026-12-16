@@ -125,7 +125,12 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
         </motion.div>
 
         <div className="px-4 sm:px-7 pt-1.5 sm:pt-2 space-y-4 sm:space-y-6">
-          <div className="text-center sm:text-left">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
+            className="text-center sm:text-left"
+          >
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mb-2">
               {book.stato === 'disponibile' ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] sm:text-xs font-bold">
@@ -200,7 +205,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                 </motion.button>
               )}
             </div>
-          </div>
+          </motion.div>
 
           {book.stato === 'noleggiato' && borrower && (
             <div

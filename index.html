@@ -8,7 +8,7 @@
     <script>
       (function () {
         try {
-          var m = localStorage.getItem('libreria_theme_mode') || 'system';
+          var m = localStorage.getItem('libreria_theme_mode') || 'light';
           var a = localStorage.getItem('libreria_accent') || 'indigo';
           var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var t = m === 'system' ? (sysDark ? 'dark' : 'light') : m;
@@ -16,6 +16,16 @@
           document.documentElement.dataset.accent = a;
           document.documentElement.style.colorScheme = t;
         } catch (e) {}
+
+        window.__pwaDeferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__pwaDeferredPrompt = e;
+          window.dispatchEvent(new Event('pwa-prompt-ready'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__pwaDeferredPrompt = null;
+        });
       })();
     </script>
 

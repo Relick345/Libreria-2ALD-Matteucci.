@@ -162,6 +162,9 @@ export function CatalogoView({ onSelectBook }) {
   }
 
   const firstName = (userData.nome || user?.displayName || 'Lettore').split(' ')[0];
+  const hour = new Date(now).getHours();
+  const timeGreeting =
+    hour >= 5 && hour < 13 ? 'Buongiorno' : hour >= 13 && hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const showTopRated = !searchQuery.trim() && filterStato === 'tutti' && topRatedBooks.length >= 2;
 
   const filterChips = [
@@ -178,11 +181,18 @@ export function CatalogoView({ onSelectBook }) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
-            Ciao, {firstName}
+            {timeGreeting}, {firstName}
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5 tabular-nums">
-            {counts.available} {counts.available === 1 ? 'libro disponibile' : 'libri disponibili'} su {counts.total} in libreria
-          </p>
+          <div className="mt-1 inline-flex items-center gap-2 text-xs sm:text-sm text-[var(--ink-secondary)] tabular-nums">
+            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+              <span className="live-dot-pulse absolute inline-flex h-full w-full rounded-full bg-[#10B981]" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]" />
+            </span>
+            <span>
+              <strong className="font-bold text-[var(--ink-primary)]">{counts.available}</strong>{' '}
+              {counts.available === 1 ? 'libro disponibile ora' : 'libri disponibili ora'} su {counts.total}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -228,8 +238,16 @@ export function CatalogoView({ onSelectBook }) {
               onScroll={updateCarouselButtons}
               className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-1.5 sm:pb-2 -mx-3 px-3 sm:mx-0 sm:px-0"
             >
-              {topRatedBooks.map((b) => {
+              {topRatedBooks.map((b, rankIdx) => {
                 const stats = statsMap.get(b.id) || { average: 0, count: 0 };
+                const rankBadgeCls =
+                  rankIdx === 0
+                    ? 'bg-[#FEF3C7] text-[#B45309]'
+                    : rankIdx === 1
+                    ? 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]'
+                    : rankIdx === 2
+                    ? 'bg-[#FFEDD5] text-[#C2410C]'
+                    : '';
                 return (
                   <div
                     key={b.id}
@@ -245,15 +263,24 @@ export function CatalogoView({ onSelectBook }) {
                       coverClassName="w-12 sm:w-16 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1 py-0.5">
-                      <span
-                        className={`inline-block px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold mb-1 sm:mb-1.5 ${
-                          b.stato === 'disponibile'
-                            ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
-                            : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
-                        }`}
-                      >
-                        {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
-                      </span>
+                      <div className="flex items-center gap-1 mb-1 sm:mb-1.5">
+                        {rankIdx < 3 && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-extrabold tabular-nums ${rankBadgeCls}`}
+                          >
+                            #{rankIdx + 1}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-block px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold ${
+                            b.stato === 'disponibile'
+                              ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
+                              : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
+                          }`}
+                        >
+                          {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
+                        </span>
+                      </div>
                       <h3 className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                         {b.titolo}
                       </h3>

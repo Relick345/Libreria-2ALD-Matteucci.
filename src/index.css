@@ -38,6 +38,8 @@
   --aura-fade-end: rgba(255, 255, 255, 0.94);
   --aura-orb-1: rgba(165, 180, 252, 0.42);
   --aura-orb-2: rgba(253, 224, 178, 0.46);
+  --aura-orb-3: rgba(216, 180, 254, 0.28);
+  --card-inner-rim: rgba(255, 255, 255, 0.78);
 
   --shadow-card: 0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.05);
   --shadow-card-hover: 0 18px 36px -12px rgba(79, 70, 229, 0.16), 0 0 0 1px rgba(79, 70, 229, 0.12);
@@ -79,6 +81,8 @@
   --aura-fade-end: rgba(20, 27, 45, 0.94);
   --aura-orb-1: rgba(99, 102, 241, 0.22);
   --aura-orb-2: rgba(245, 158, 11, 0.15);
+  --aura-orb-3: rgba(139, 92, 246, 0.14);
+  --card-inner-rim: rgba(255, 255, 255, 0.07);
 
   --shadow-card: 0 6px 20px -4px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
   --shadow-card-hover: 0 20px 40px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.14);
@@ -300,7 +304,8 @@
   background-color: var(--bg-ground);
   background-image:
     radial-gradient(65% 48% at 10% 0%, var(--aura-orb-1) 0%, transparent 72%),
-    radial-gradient(58% 45% at 92% 4%, var(--aura-orb-2) 0%, transparent 74%);
+    radial-gradient(58% 45% at 92% 4%, var(--aura-orb-2) 0%, transparent 74%),
+    radial-gradient(54% 44% at 50% 100%, var(--aura-orb-3) 0%, transparent 74%);
   transition: background-color 220ms ease;
 }
 
@@ -309,14 +314,14 @@
   .surface-card {
     background-color: var(--bg-surface);
     color: var(--ink-primary);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 0 0 var(--card-inner-rim);
     border-radius: 18px;
   }
 
   .surface-card-interactive {
     background-color: var(--bg-surface);
     color: var(--ink-primary);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), inset 0 1px 0 0 var(--card-inner-rim);
     border-radius: 18px;
     transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
   }
@@ -475,6 +480,34 @@
   border-radius: inherit;
 }
 
+.book-pages-edge::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  right: 0;
+  width: 2.5px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 251, 240, 0.85), rgba(226, 232, 240, 0.72), rgba(255, 251, 240, 0.85));
+  border-left: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+@keyframes liveDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.35;
+  }
+}
+
+.live-dot-pulse {
+  animation: liveDotPulse 2.2s ease-in-out infinite;
+}
+
 /* Translucent sticky chrome */
 .chrome-translucent {
   background: var(--chrome-bg);
@@ -486,7 +519,7 @@
   background: var(--dock-bg);
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: var(--shadow-dock);
+  box-shadow: var(--shadow-dock), inset 0 1px 0 0 var(--card-inner-rim);
 }
 
 @media (prefers-reduced-transparency: reduce) {

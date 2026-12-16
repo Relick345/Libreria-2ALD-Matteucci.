@@ -21,7 +21,7 @@ export function BookCover({
   if (hasValidImg) {
     return (
       <div
-        className={`relative overflow-hidden bg-[var(--bg-subtle)] img-outline book-spine-effect ${className}`}
+        className={`relative overflow-hidden bg-[var(--bg-subtle)] img-outline book-spine-effect book-pages-edge ${className}`}
       >
         <img
           src={src}
@@ -39,7 +39,7 @@ export function BookCover({
   return (
     <div
       style={{ backgroundColor: theme.bg, color: theme.text }}
-      className={`relative overflow-hidden img-outline book-spine-effect flex flex-col justify-between select-none ${
+      className={`relative overflow-hidden img-outline book-spine-effect book-pages-edge flex flex-col justify-between select-none ${
         compact ? 'p-2.5' : 'p-4'
       } ${className}`}
     >

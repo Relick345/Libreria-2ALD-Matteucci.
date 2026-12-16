@@ -23,9 +23,9 @@ export function ThemeProvider({ children }) {
   const [themeMode, setThemeModeState] = useState(() => {
     try {
       const saved = localStorage.getItem(MODE_KEY);
-      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light';
     } catch {
-      return 'system';
+      return 'light';
     }
   });
 

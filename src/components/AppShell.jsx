@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
@@ -12,6 +12,7 @@ import {
   WifiOff,
   Sun,
   Moon,
+  ArrowUp,
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useTheme } from '../hooks/useTheme';
@@ -32,6 +33,15 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
   } = useLibrary();
 
   const { resolvedTheme, toggleQuickTheme } = useTheme();
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 420);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const myLoans = books.filter((b) => b.noleggiato_da_uid === user?.uid);
   const myExpiredCount = myLoans.filter((b) => isScaduto(b.scadenza, now)).length;
@@ -211,12 +221,22 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               <button
                 type="button"
                 onClick={pwa.triggerInstall}
-                aria-label="Installa o aggiungi alla schermata Home"
-                title={`Aggiungi alla Home (${pwa.deviceInfo?.osLabel || 'App'})`}
-                className="w-8 h-8 sm:w-auto sm:h-9 sm:px-3 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-bold btn-press"
+                aria-label={pwa.canPromptNative ? 'Installa Libreria 2ALD' : 'Installa o aggiungi alla schermata Home'}
+                title={
+                  pwa.canPromptNative
+                    ? 'Installa subito sul dispositivo'
+                    : `Aggiungi alla Home (${pwa.deviceInfo?.osLabel || 'App'})`
+                }
+                className="relative w-8 h-8 sm:w-auto sm:h-9 sm:px-3 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-bold btn-press"
               >
                 <Download size={15} strokeWidth={1.85} />
-                <span className="hidden sm:inline">App</span>
+                <span className="hidden sm:inline">{pwa.canPromptNative ? 'Installa' : 'App'}</span>
+                {pwa.canPromptNative && (
+                  <span
+                    aria-hidden="true"
+                    className="sm:hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#10B981]"
+                  />
+                )}
               </button>
             )}
 
@@ -261,6 +281,24 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-7 pb-22 md:pb-12">
         {children}
       </main>
+
+      {/* Floating Scroll-to-Top */}
+      <AnimatePresence>
+        {showScrollTop && (
+          <motion.button
+            type="button"
+            aria-label="Torna in cima"
+            initial={{ opacity: 0, y: 10, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.9 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="fixed right-3.5 sm:right-6 bottom-[calc(4.4rem+env(safe-area-inset-bottom,0px))] md:bottom-6 z-30 w-10 h-10 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-dock)] flex items-center justify-center btn-press"
+          >
+            <ArrowUp size={17} strokeWidth={2} />
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       {/* Mobile Native Floating Glass Dock */}
       <nav
