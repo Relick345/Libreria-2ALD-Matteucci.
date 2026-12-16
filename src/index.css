@@ -1,0 +1,317 @@
+@import "tailwindcss";
+
+:root {
+  --bg-ground: #F6F7F5;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #ECEEEB;
+  --ink-primary: #14191F;
+  --ink-secondary: #525B66;
+  --ink-muted: #7C8590;
+  --brand: #133B5C;
+  --brand-hover: #0E2E49;
+  --brand-soft: #E8F0F6;
+  --ok: #157A57;
+  --ok-soft: #E7F5EF;
+  --warn: #B4690E;
+  --warn-soft: #FEF5E6;
+  --danger: #C8281D;
+  --danger-soft: #FDECEB;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --shadow-card-hover: 0 10px 24px -8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 24px 48px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+@layer base {
+  html {
+    font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-ground);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    scroll-behavior: smooth;
+    accent-color: var(--brand);
+    caret-color: var(--brand);
+  }
+
+  ::selection {
+    background-color: #C7DBEA;
+    color: #0E2E49;
+  }
+
+  button,
+  a,
+  [role="button"],
+  .tappable {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+.font-serif-book {
+  font-family: 'Source Serif 4', Georgia, Cambria, 'Times New Roman', serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom subtle scrollbars on desktop */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(20, 25, 31, 0.16);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(20, 25, 31, 0.28);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* Card & Interactive Surface Tokens */
+.surface-card {
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  border-radius: 16px;
+}
+
+.surface-card-interactive {
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  border-radius: 16px;
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.surface-card-interactive:active {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .surface-card-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+  .surface-card-interactive:active {
+    transform: scale(0.985);
+  }
+}
+
+.btn-press {
+  transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.btn-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.img-outline {
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+/* Book spine lighting crease */
+.book-spine-effect::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(0, 0, 0, 0.14) 4%,
+    rgba(255, 255, 255, 0.16) 7%,
+    rgba(0, 0, 0, 0) 14%,
+    rgba(0, 0, 0, 0.08) 97%,
+    rgba(0, 0, 0, 0.18) 100%
+  );
+  border-radius: inherit;
+}
+
+/* Translucent sticky chrome */
+.chrome-translucent {
+  background: rgba(246, 247, 245, 0.82);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chrome-translucent {
+    background: #F6F7F5;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Modals & Drawers */
+.modal-backdrop {
+  animation: backdropIn 180ms var(--ease-out) forwards;
+}
+
+.modal-panel {
+  animation: modalIn 220ms var(--ease-out) forwards;
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-panel,
+  .modal-backdrop {
+    animation: backdropIn 150ms ease forwards;
+    transform: none !important;
+  }
+  .surface-card-interactive,
+  .btn-press {
+    transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
+    transform: none !important;
+  }
+}
+
+/* File input styling */
+input[type="file"]::file-selector-button {
+  border: 1px solid rgba(19, 59, 92, 0.16);
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  background-color: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  margin-right: 0.75rem;
+  transition: background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  input[type="file"]::file-selector-button:hover {
+    background-color: #D7E5F0;
+  }
+}
+
+/* Safe area helpers */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* --- EFFETTI CAOS (L'Olimpo) --- */
+@keyframes terremoto {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(-2px, 2px, 0) rotate(-0.8deg); }
+  50% { transform: translate3d(2px, -2px, 0) rotate(0.8deg); }
+  75% { transform: translate3d(-2px, -2px, 0) rotate(-0.8deg); }
+}
+.caos-terremoto {
+  animation: terremoto 0.15s infinite;
+}
+
+@keyframes discoteca {
+  0% { filter: hue-rotate(0deg) saturate(2); }
+  100% { filter: hue-rotate(360deg) saturate(2); }
+}
+.caos-discoteca {
+  animation: discoteca 1.5s infinite linear;
+}
+
+.caos-sottosopra {
+  transform: rotate(180deg);
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.caos-buio * {
+  background-color: #000000 !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+
+.caos-comic * {
+  font-family: "Comic Sans MS", "Comic Sans", cursive !important;
+}
+
+.falling-item {
+  position: fixed;
+  top: -56px;
+  z-index: 9999;
+  pointer-events: none;
+  animation: chaosFall linear forwards;
+}
+
+@keyframes chaosFall {
+  to {
+    transform: translate3d(0, 112vh, 0) rotate(360deg);
+  }
+}

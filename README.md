@@ -1,0 +1,25 @@
+# Libreria 2ALD
+
+Applicazione web della biblioteca di classe **2ALD**, costruita con React, Vite, Tailwind CSS e Firebase (Authentication & Cloud Firestore), installabile come Progressive Web App su Android e iPhone.
+
+## Funzionalità principali
+- **Catalogo**: ricerca istantanea (scorciatoia `/` su desktop), filtri per stato (`Disponibili`, `In prestito`, `Scaduti`, `Da leggere`), ordinamento e copertine editoriali automatiche in caso di URL mancante.
+- **I Miei Libri**: prestiti attivi con timer in tempo reale, richieste in attesa, lista *Da leggere* e storico libri letti.
+- **Recensioni & Social**: voti a stelle con distribuzione, commenti annidati con GIF e foto, classifica lettori.
+- **Proponi un Libro**: ricerca automatica da catalogo internazionale (Open Library) o inserimento manuale con anteprima copertina.
+- **Admin & L'Olimpo**: approvazione richieste, gestione prestiti e utenti, pannello di controllo supremo.
+- **PWA iOS & Android**: installabile dalla schermata Home su iPhone (*Safari → Condividi → Aggiungi alla schermata Home*) e tramite prompt nativo su Android.
+
+## Link live
+https://relick345.github.io/Libreria-2ALD-Matteucci./
+
+## Sviluppo locale
+```bash
+npm install
+npm run dev
+```
+
+## Build produzione
+```bash
+npm run build
+```
