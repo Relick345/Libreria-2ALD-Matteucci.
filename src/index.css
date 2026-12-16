@@ -234,11 +234,13 @@
   }
 }
 
-@media (pointer: coarse) {
-  input,
-  textarea,
-  select {
-    font-size: 16px !important;
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 }
 
@@ -308,15 +310,22 @@
     background-color: var(--bg-surface);
     color: var(--ink-primary);
     box-shadow: var(--shadow-card);
-    border-radius: 24px;
+    border-radius: 18px;
   }
 
   .surface-card-interactive {
     background-color: var(--bg-surface);
     color: var(--ink-primary);
     box-shadow: var(--shadow-card);
-    border-radius: 24px;
+    border-radius: 18px;
     transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+  }
+
+  @media (min-width: 640px) {
+    .surface-card,
+    .surface-card-interactive {
+      border-radius: 24px;
+    }
   }
 }
 

@@ -173,14 +173,14 @@ export function CatalogoView({ onSelectBook }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Friendly Greeting */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
             Ciao, {firstName}
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-0.5 tabular-nums">
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5 tabular-nums">
             {counts.available} {counts.available === 1 ? 'libro disponibile' : 'libri disponibili'} su {counts.total} in libreria
           </p>
         </div>
@@ -188,11 +188,11 @@ export function CatalogoView({ onSelectBook }) {
 
       {/* Horizontal Carousel: I più votati dalle recensioni */}
       {showTopRated && (
-        <section className="space-y-3">
+        <section className="space-y-2 sm:space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
-                <Star size={16} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" />
+                <Star size={15} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" />
                 <span>I più votati dalle recensioni</span>
               </h2>
               <p className="text-[11px] sm:text-xs text-[var(--ink-muted)]">
@@ -200,24 +200,24 @@ export function CatalogoView({ onSelectBook }) {
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <button
                 type="button"
                 aria-label="Scorri a sinistra"
                 disabled={!canScrollLeft}
                 onClick={() => scrollCarousel(-1)}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
               >
-                <ChevronLeft size={17} strokeWidth={2} />
+                <ChevronLeft size={16} strokeWidth={2} />
               </button>
               <button
                 type="button"
                 aria-label="Scorri a destra"
                 disabled={!canScrollRight}
                 onClick={() => scrollCarousel(1)}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
               >
-                <ChevronRight size={17} strokeWidth={2} />
+                <ChevronRight size={16} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -226,7 +226,7 @@ export function CatalogoView({ onSelectBook }) {
             <div
               ref={carouselRef}
               onScroll={updateCarouselButtons}
-              className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0"
+              className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-1.5 sm:pb-2 -mx-3 px-3 sm:mx-0 sm:px-0"
             >
               {topRatedBooks.map((b) => {
                 const stats = statsMap.get(b.id) || { average: 0, count: 0 };
@@ -234,19 +234,19 @@ export function CatalogoView({ onSelectBook }) {
                   <div
                     key={b.id}
                     onClick={() => onSelectBook(b.id)}
-                    className="snap-start shrink-0 w-[265px] sm:w-[295px] surface-card-interactive overflow-hidden flex items-center gap-3.5 p-3 cursor-pointer group"
+                    className="snap-start shrink-0 w-[218px] sm:w-[295px] surface-card-interactive overflow-hidden flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-3 cursor-pointer group"
                   >
                     <BookAuraStage
                       src={b.copertina}
                       title={b.titolo}
                       author={b.autore}
                       eager
-                      className="w-20 h-28 rounded-2xl shrink-0"
-                      coverClassName="w-16 aspect-[2/3] rounded-lg"
+                      className="w-15 h-22 sm:w-20 sm:h-28 rounded-xl sm:rounded-2xl shrink-0"
+                      coverClassName="w-12 sm:w-16 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1 py-0.5">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mb-1.5 ${
+                        className={`inline-block px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold mb-1 sm:mb-1.5 ${
                           b.stato === 'disponibile'
                             ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
                             : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
@@ -254,12 +254,12 @@ export function CatalogoView({ onSelectBook }) {
                       >
                         {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
                       </span>
-                      <h3 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                      <h3 className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                         {b.titolo}
                       </h3>
-                      <p className="text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
-                      <div className="mt-2">
-                        <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+                      <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
+                      <div className="mt-1.5 sm:mt-2">
+                        <StarDisplay rating={stats.average} count={stats.count} size="xs" />
                       </div>
                     </div>
                   </div>
@@ -285,13 +285,13 @@ export function CatalogoView({ onSelectBook }) {
       )}
 
       {/* Search + Sort + Filter Bar */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
+      <div className="space-y-2.5 sm:space-y-3">
+        <div className="flex flex-row gap-2 sm:gap-2.5">
+          <div className="relative flex-1 min-w-0">
             <Search
-              size={17}
+              size={15}
               strokeWidth={1.75}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"
+              className="absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"
             />
             <input
               ref={searchInputRef}
@@ -299,42 +299,42 @@ export function CatalogoView({ onSelectBook }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cerca titolo o autore..."
-              className="w-full rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-10 pr-10 py-2.5 text-base font-medium focus:outline-2 focus:outline-[var(--brand)]"
+              className="w-full rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-9 sm:pl-10 pr-8 sm:pr-10 py-2 sm:py-2.5 text-sm sm:text-base font-medium focus:outline-2 focus:outline-[var(--brand)]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Cancella ricerca"
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                className="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
               >
-                <X size={16} strokeWidth={1.75} />
+                <X size={15} strokeWidth={1.75} />
               </button>
             )}
           </div>
 
           <div className="relative shrink-0">
             <ArrowUpDown
-              size={15}
+              size={14}
               strokeWidth={1.75}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)] pointer-events-none"
+              className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)] pointer-events-none"
             />
             <select
               aria-label="Ordina catalogo"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="w-full sm:w-48 appearance-none rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] pl-9 pr-8 py-2.5 text-sm font-semibold focus:outline-2 focus:outline-[var(--brand)]"
+              className="w-[122px] sm:w-48 appearance-none rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] pl-8 sm:pl-9 pr-4 sm:pr-8 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold focus:outline-2 focus:outline-[var(--brand)]"
             >
-              <option value="titolo">Ordine alfabetico</option>
-              <option value="voto">Valutazione più alta</option>
+              <option value="titolo">Ordine A-Z</option>
+              <option value="voto">Voto più alto</option>
               <option value="recensioni">Più discussi</option>
-              <option value="anno">Anno di uscita</option>
+              <option value="anno">Anno uscita</option>
             </select>
           </div>
         </div>
 
         {/* Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5 sm:pb-1">
           {filterChips.map((chip) => {
             const active = filterStato === chip.id;
             return (
@@ -342,7 +342,7 @@ export function CatalogoView({ onSelectBook }) {
                 key={chip.id}
                 type="button"
                 onClick={() => setFilterStato(chip.id)}
-                className={`relative z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition-colors btn-press ${
+                className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-[11.5px] sm:text-sm font-semibold shrink-0 transition-colors btn-press ${
                   active
                     ? 'text-white'
                     : chip.danger
@@ -362,10 +362,10 @@ export function CatalogoView({ onSelectBook }) {
                     className="absolute inset-0 rounded-full -z-10 shadow-xs"
                   />
                 )}
-                {chip.danger && <AlertTriangle size={13} strokeWidth={2} />}
+                {chip.danger && <AlertTriangle size={12} strokeWidth={2} />}
                 <span>{chip.label}</span>
                 <span
-                  className={`tabular-nums text-[11px] px-1.5 py-0.5 rounded-full ${
+                  className={`tabular-nums text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-full ${
                     active ? 'bg-white/20 text-white' : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                   }`}
                 >
@@ -379,9 +379,9 @@ export function CatalogoView({ onSelectBook }) {
 
       {/* Books Grid */}
       {filteredBooks.length === 0 ? (
-        <div className="surface-card p-10 text-center">
-          <p className="text-base font-bold text-[var(--ink-primary)]">Nessun libro trovato</p>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1">
+        <div className="surface-card p-8 sm:p-10 text-center">
+          <p className="text-sm sm:text-base font-bold text-[var(--ink-primary)]">Nessun libro trovato</p>
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1">
             Prova a cambiare i filtri o la parola cercata.
           </p>
           <button
@@ -396,7 +396,7 @@ export function CatalogoView({ onSelectBook }) {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5">
           {filteredBooks.map((b, idx) => {
             const stats = statsMap.get(b.id) || { average: 0, count: 0 };
             const borrower =
@@ -430,8 +430,8 @@ export function CatalogoView({ onSelectBook }) {
                   title={b.titolo}
                   author={b.autore}
                   eager={idx < 4}
-                  className="pt-7 pb-4 px-3 sm:pt-8 sm:pb-5 sm:px-5"
-                  coverClassName="w-24 sm:w-32 aspect-[2/3] rounded-xl"
+                  className="pt-4 pb-3 px-2.5 sm:pt-8 sm:pb-5 sm:px-5"
+                  coverClassName="w-[78px] sm:w-32 aspect-[2/3] rounded-lg sm:rounded-xl"
                 >
                   <motion.button
                     type="button"
@@ -441,7 +441,7 @@ export function CatalogoView({ onSelectBook }) {
                       e.stopPropagation();
                       toggleWishlist(b.id);
                     }}
-                    className={`absolute top-2.5 left-2.5 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shadow-xs ${
+                    className={`absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-20 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shadow-xs ${
                       isSaved
                         ? 'bg-[#E11D48] text-white'
                         : 'bg-[var(--bg-card-solid)]/90 backdrop-blur-xs text-[var(--ink-secondary)] hover:text-[#E11D48]'
@@ -452,25 +452,25 @@ export function CatalogoView({ onSelectBook }) {
                       transition={{ duration: 0.3 }}
                       className="inline-flex"
                     >
-                      <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                      <Heart size={13} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
                     </motion.span>
                   </motion.button>
 
-                  <div className="absolute top-2.5 right-2.5 z-20">
+                  <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-20">
                     {b.stato === 'disponibile' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[10px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
-                        <Check size={10} strokeWidth={2.5} />
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[9.5px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
+                        <Check size={9} strokeWidth={2.5} />
                         <span className="hidden sm:inline">Disponibile</span>
                         <span className="sm:hidden">Libero</span>
                       </span>
                     ) : scaduto ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#DC2626] text-white text-[10px] sm:text-[11px] font-bold shadow-xs">
-                        <AlertTriangle size={10} strokeWidth={2.3} />
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#DC2626] text-white text-[9.5px] sm:text-[11px] font-bold shadow-xs">
+                        <AlertTriangle size={9} strokeWidth={2.3} />
                         Scaduto
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
-                        <Clock size={10} strokeWidth={2.1} />
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[9.5px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
+                        <Clock size={9} strokeWidth={2.1} />
                         <span className="hidden sm:inline">In prestito</span>
                         <span className="sm:hidden">Prestato</span>
                       </span>
@@ -478,17 +478,17 @@ export function CatalogoView({ onSelectBook }) {
                   </div>
                 </BookAuraStage>
 
-                <div className="p-3 sm:p-5 pt-2 sm:pt-3 flex flex-col flex-1">
-                  <h2 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                <div className="p-2.5 sm:p-5 pt-1.5 sm:pt-3 flex flex-col flex-1">
+                  <h2 className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                     {b.titolo}
                   </h2>
-                  <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs font-medium text-[var(--ink-secondary)] truncate">
+                  <p className="mt-0.5 sm:mt-1 text-[10.5px] sm:text-xs font-medium text-[var(--ink-secondary)] truncate">
                     {b.autore}
                     {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
                   </p>
 
-                  <div className="mt-1.5 sm:mt-2.5">
-                    <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+                  <div className="mt-1 sm:mt-2.5">
+                    <StarDisplay rating={stats.average} count={stats.count} size="xs" />
                   </div>
 
                   {b.trama && (
@@ -497,7 +497,7 @@ export function CatalogoView({ onSelectBook }) {
                     </p>
                   )}
 
-                  <div className="mt-auto pt-3 sm:pt-4">
+                  <div className="mt-auto pt-2 sm:pt-4">
                     {b.stato === 'disponibile' ? (
                       <motion.button
                         type="button"
@@ -514,7 +514,7 @@ export function CatalogoView({ onSelectBook }) {
                             setRequestingId(null);
                           }
                         }}
-                        className={`w-full py-2 sm:py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-semibold ${
+                        className={`w-full py-1.5 sm:py-2.5 px-2.5 rounded-lg sm:rounded-xl text-[11.5px] sm:text-sm font-semibold ${
                           giaRichiesto
                             ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
                             : 'btn-brand'
@@ -533,7 +533,7 @@ export function CatalogoView({ onSelectBook }) {
                       </motion.button>
                     ) : (
                       <div
-                        className={`rounded-xl px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-[11px] sm:text-xs ${
+                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-[10.5px] sm:text-xs ${
                           scaduto
                             ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                             : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'

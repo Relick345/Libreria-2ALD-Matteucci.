@@ -250,17 +250,17 @@ export function InstallGuideModal({ open, onClose, pwa }) {
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] relative overflow-hidden"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-[22px] sm:rounded-3xl w-full max-w-md max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] relative overflow-hidden"
       >
-        <div className="p-5 sm:p-6 pb-3 flex items-start justify-between gap-3 shrink-0 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-4 sm:p-6 pb-3 flex items-start justify-between gap-2.5 sm:gap-3 shrink-0 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
               src="./icons/icon-192.png"
               alt="Libreria 2ALD"
-              className="w-11 h-11 rounded-2xl img-outline shadow-xs shrink-0"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl img-outline shadow-xs shrink-0"
             />
             <div className="min-w-0">
-              <h2 id="install-guide-title" className="font-display text-lg font-bold text-[var(--ink-primary)] leading-snug">
+              <h2 id="install-guide-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-snug">
                 Metti Libreria 2ALD nella Home
               </h2>
               <p className="text-[11px] font-semibold text-[var(--brand-soft-text)] mt-0.5 truncate">
@@ -272,13 +272,13 @@ export function InstallGuideModal({ open, onClose, pwa }) {
             type="button"
             onClick={onClose}
             aria-label="Chiudi"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press shrink-0"
           >
-            <X size={18} strokeWidth={1.75} />
+            <X size={17} strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 pt-3 sm:pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto space-y-3 sm:space-y-4">
           {pwa?.canPromptNative && (
             <button
               type="button"
@@ -333,15 +333,15 @@ export function InstallGuideModal({ open, onClose, pwa }) {
 
           <p className="text-xs font-medium text-[var(--ink-secondary)] px-0.5">{subtitle}</p>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2 sm:space-y-2.5">
             {steps.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-[var(--bg-subtle)]">
-                <div className="w-9 h-9 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0 shadow-xs">
-                  <Icon size={17} strokeWidth={1.8} />
+              <div key={title} className="flex items-start gap-2.5 sm:gap-3.5 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)]">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0 shadow-xs">
+                  <Icon size={16} strokeWidth={1.8} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[var(--ink-primary)] leading-snug">{title}</p>
-                  <p className="text-xs text-[var(--ink-secondary)] mt-0.5 leading-relaxed text-pretty">{desc}</p>
+                  <p className="text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug">{title}</p>
+                  <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] mt-0.5 leading-relaxed text-pretty">{desc}</p>
                 </div>
               </div>
             ))}

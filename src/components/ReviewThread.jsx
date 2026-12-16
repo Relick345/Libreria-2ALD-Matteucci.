@@ -36,8 +36,8 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
 
           return (
             <div key={c.id}>
-              <div className="rounded-2xl bg-[var(--bg-subtle)] p-3">
-                <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] p-2.5 sm:p-3">
+                <div className="flex items-center justify-between gap-2 mb-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <Avatar src={author.avatar} name={author.nome} size="xs" />
                     <span className="text-xs font-bold text-[var(--ink-primary)] truncate">{author.nome}</span>
@@ -193,7 +193,7 @@ export function ReviewList({ bookReviews, onReply }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {bookReviews.map((r) => {
         const author = resolveUser(r.uid, r.nomeUtente, r.avatar, r.badgeUtente, usersMap);
         const textBody = r.commento || r.testo || '';
@@ -204,8 +204,8 @@ export function ReviewList({ bookReviews, onReply }) {
         const canDelete = isAdmin || r.uid === user?.uid;
 
         return (
-          <article key={r.id} className="surface-card p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3 mb-3">
+          <article key={r.id} className="surface-card p-3 sm:p-5">
+            <div className="flex items-start justify-between gap-2.5 sm:gap-3 mb-2 sm:mb-3">
               <div className="flex items-center gap-3 min-w-0">
                 <Avatar src={author.avatar} name={author.nome} size="md" />
                 <div className="min-w-0">

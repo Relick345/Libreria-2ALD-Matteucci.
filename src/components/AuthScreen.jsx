@@ -42,7 +42,7 @@ export function AuthScreen({ pwa }) {
   };
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8 pt-safe pb-safe overflow-hidden">
+    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-3.5 sm:px-4 py-5 sm:py-8 pt-safe pb-safe overflow-hidden">
       <div className="ambient-bg-canvas" aria-hidden="true" />
 
       {/* Quick Theme Switcher top-right */}
@@ -50,7 +50,7 @@ export function AuthScreen({ pwa }) {
         type="button"
         onClick={toggleQuickTheme}
         aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-        className="fixed top-[max(1rem,env(safe-area-inset-top,0px))] right-4 z-20 w-10 h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
@@ -82,11 +82,11 @@ export function AuthScreen({ pwa }) {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-        className="relative z-10 w-full max-w-[420px]"
+        className="relative z-10 w-full max-w-[400px] sm:max-w-[420px]"
       >
-        <div className="surface-card p-6 sm:p-8 backdrop-blur-md">
+        <div className="surface-card p-5 sm:p-8 backdrop-blur-md">
           {/* Friendly Header */}
-          <div className="flex items-center gap-4 mb-6">
+          <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
             <div className="relative shrink-0">
               <div
                 aria-hidden="true"
@@ -96,14 +96,14 @@ export function AuthScreen({ pwa }) {
               <img
                 src="./icons/icon-192.png"
                 alt="Libreria 2ALD"
-                className="relative w-13 h-13 rounded-2xl img-outline shadow-sm"
+                className="relative w-11 h-11 sm:w-13 sm:h-13 rounded-xl sm:rounded-2xl img-outline shadow-sm"
               />
             </div>
             <div>
-              <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
+              <h1 className="font-display text-xl sm:text-[26px] font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
                 Libreria 2ALD
               </h1>
-              <p className="text-sm text-[var(--ink-secondary)] mt-0.5">
+              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5">
                 {mode === 'login'
                   ? 'Bentornato nella libreria di classe'
                   : 'Crea il tuo profilo lettore'}
@@ -112,7 +112,7 @@ export function AuthScreen({ pwa }) {
           </div>
 
           {/* Sliding Segmented Control */}
-          <div className="grid grid-cols-2 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-6 relative">
+          <div className="grid grid-cols-2 p-1 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] mb-4 sm:mb-6 relative">
             {['login', 'register'].map((item) => {
               const active = mode === item;
               return (
@@ -123,7 +123,7 @@ export function AuthScreen({ pwa }) {
                     setMode(item);
                     setError('');
                   }}
-                  className={`relative z-10 py-2.5 rounded-xl text-sm font-semibold transition-colors btn-press ${
+                  className={`relative z-10 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
                     active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
@@ -131,7 +131,7 @@ export function AuthScreen({ pwa }) {
                     <motion.span
                       layoutId="auth-mode-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-xl shadow-xs -z-10"
+                      className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-lg sm:rounded-xl shadow-xs -z-10"
                     />
                   )}
                   {item === 'login' ? 'Accedi' : 'Registrati'}
@@ -140,7 +140,7 @@ export function AuthScreen({ pwa }) {
             })}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
             <AnimatePresence initial={false}>
               {mode === 'register' && (
                 <motion.div
@@ -150,7 +150,7 @@ export function AuthScreen({ pwa }) {
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                 >
-                  <label htmlFor="auth-nome" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                  <label htmlFor="auth-nome" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
                     Nome e Cognome
                   </label>
                   <input
@@ -161,14 +161,14 @@ export function AuthScreen({ pwa }) {
                     value={nome}
                     onChange={(e) => setNome(e.target.value)}
                     required
-                    className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
+                    className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
                   />
                 </motion.div>
               )}
             </AnimatePresence>
 
             <div>
-              <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+              <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
                 Email
               </label>
               <input
@@ -181,12 +181,12 @@ export function AuthScreen({ pwa }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
+                className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center justify-between mb-1">
                 <label htmlFor="auth-password" className="text-xs font-semibold text-[var(--ink-secondary)]">
                   Password
                 </label>
@@ -194,7 +194,7 @@ export function AuthScreen({ pwa }) {
                   <button
                     type="button"
                     onClick={handleForgot}
-                    className="text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
+                    className="text-[11px] sm:text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
                   >
                     Password dimenticata?
                   </button>
@@ -209,15 +209,15 @@ export function AuthScreen({ pwa }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full rounded-2xl field-input pl-3.5 pr-11 py-2.5 text-base font-medium"
+                  className="w-full rounded-xl sm:rounded-2xl field-input pl-3.5 pr-11 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPwd((v) => !v)}
                   aria-label={showPwd ? 'Nascondi password' : 'Mostra password'}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)]"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)]"
                 >
-                  {showPwd ? <EyeOff size={18} strokeWidth={1.75} /> : <Eye size={18} strokeWidth={1.75} />}
+                  {showPwd ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
                 </button>
               </div>
             </div>
@@ -227,7 +227,7 @@ export function AuthScreen({ pwa }) {
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 role="alert"
-                className="rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] px-3.5 py-2.5 text-xs font-semibold leading-relaxed"
+                className="rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] px-3 py-2 text-xs font-semibold leading-relaxed"
               >
                 {error}
               </motion.div>
@@ -237,7 +237,7 @@ export function AuthScreen({ pwa }) {
               type="submit"
               disabled={loading}
               whileTap={{ scale: 0.97 }}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
             >
               <span>
                 {loading
@@ -246,21 +246,21 @@ export function AuthScreen({ pwa }) {
                   ? 'Crea account'
                   : 'Entra in libreria'}
               </span>
-              {!loading && <ArrowRight size={17} strokeWidth={2} />}
+              {!loading && <ArrowRight size={16} strokeWidth={2} />}
             </motion.button>
           </form>
         </div>
 
         {/* Installazione discreta PWA (rileva dispositivo e browser) */}
         {pwa?.canInstall && (
-          <div className="mt-4 flex justify-center">
+          <div className="mt-3 sm:mt-4 flex justify-center">
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={pwa.triggerInstall}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
             >
-              <Download size={14} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
+              <Download size={13} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
               <span>Aggiungi alla Home</span>
               <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[10px] font-bold">
                 {pwa.deviceInfo?.osLabel} · {pwa.deviceInfo?.browserLabel}

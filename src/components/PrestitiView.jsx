@@ -64,23 +64,23 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
   }
 
   return (
-    <div className="space-y-9">
+    <div className="space-y-5 sm:space-y-8">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
           I Miei Libri
         </h1>
-        <p className="text-sm text-[var(--ink-secondary)]">
+        <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
           Prestiti attivi, richieste in attesa, lista da leggere e storico
         </p>
       </div>
 
       {inPrestito.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <Clock size={18} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <Clock size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
             <span>In lettura ({inPrestito.length})</span>
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {inPrestito.map((b) => {
               const scaduto = isScaduto(b.scadenza, now);
               const remainingMs = Math.max(0, toMillis(b.scadenza) - now);
@@ -91,48 +91,48 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                 <div
                   key={b.id}
                   onClick={() => onSelectBook(b.id)}
-                  className={`surface-card-interactive p-4 flex flex-col gap-3.5 cursor-pointer group ${
+                  className={`surface-card-interactive p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3.5 cursor-pointer group ${
                     scaduto ? 'ring-1 ring-[var(--danger)]/50' : ''
                   }`}
                 >
-                  <div className="flex gap-3.5 items-center">
+                  <div className="flex gap-2.5 sm:gap-3.5 items-center">
                     <BookAuraStage
                       src={b.copertina}
                       title={b.titolo}
                       author={b.autore}
-                      className="w-20 h-28 rounded-2xl shrink-0"
-                      coverClassName="w-15 aspect-[2/3] rounded-lg"
+                      className="w-15 h-22 sm:w-20 sm:h-28 rounded-xl sm:rounded-2xl shrink-0"
+                      coverClassName="w-12 sm:w-15 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-display text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                      <h3 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                         {b.titolo}
                       </h3>
-                      <p className="text-xs font-medium text-[var(--ink-secondary)] mt-0.5 truncate">{b.autore}</p>
-                      <p className="text-[11px] text-[var(--ink-muted)] mt-2 tabular-nums">
+                      <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-secondary)] mt-0.5 truncate">{b.autore}</p>
+                      <p className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)] mt-1.5 sm:mt-2 tabular-nums">
                         Scadenza: {formatShortDate(b.scadenza)}
                       </p>
                     </div>
                   </div>
 
                   <div
-                    className={`rounded-2xl px-3.5 py-2.5 space-y-2 ${
+                    className={`rounded-xl sm:rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 space-y-1.5 sm:space-y-2 ${
                       scaduto
                         ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                         : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+                      <span className="text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5">
                         {scaduto ? (
                           <>
-                            <AlertTriangle size={14} strokeWidth={2} />
+                            <AlertTriangle size={13} strokeWidth={2} />
                             Prestito scaduto
                           </>
                         ) : (
                           'Tempo rimanente'
                         )}
                       </span>
-                      <span className="text-sm font-extrabold tabular-nums">
+                      <span className="text-xs sm:text-sm font-extrabold tabular-nums">
                         {tempoRimanente(b.scadenza, now)}
                       </span>
                     </div>
@@ -161,16 +161,16 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       )}
 
       {myPendingRequests.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-lg font-bold text-[var(--ink-primary)]">
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
             Richieste in attesa ({myPendingRequests.length})
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
             {myPendingRequests.map((r) => (
-              <div key={r.id} className="surface-card p-4 flex items-center justify-between gap-3">
+              <div key={r.id} className="surface-card p-3 sm:p-4 flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
                   <span
-                    className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase mb-1.5 ${
+                    className={`inline-block px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold uppercase mb-1 ${
                       r.tipo === 'nuovo_libro'
                         ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
                         : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
@@ -178,11 +178,11 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   >
                     {r.tipo === 'nuovo_libro' ? 'Proposta libro' : 'Richiesta prestito'}
                   </span>
-                  <p className="font-bold text-sm text-[var(--ink-primary)] truncate">
+                  <p className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate">
                     {r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-xs font-semibold shrink-0">
+                <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold shrink-0">
                   In revisione
                 </span>
               </div>
@@ -192,30 +192,30 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       )}
 
       {savedBooks.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <Heart size={18} strokeWidth={1.75} className="text-[#E11D48]" />
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <Heart size={16} strokeWidth={1.75} className="text-[#E11D48]" />
             <span>Lista Da leggere ({savedBooks.length})</span>
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
             {savedBooks.map((b) => (
               <div
                 key={b.id}
                 onClick={() => onSelectBook(b.id)}
-                className="surface-card-interactive p-3.5 flex items-center gap-3.5 cursor-pointer"
+                className="surface-card-interactive p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3.5 cursor-pointer"
               >
                 <BookCover
                   src={b.copertina}
                   title={b.titolo}
                   author={b.autore}
                   compact
-                  className="w-12 aspect-[2/3] rounded-lg shrink-0"
+                  className="w-11 sm:w-12 aspect-[2/3] rounded-lg shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-display font-bold text-sm text-[var(--ink-primary)] truncate">{b.titolo}</p>
-                  <p className="text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
+                  <p className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate">{b.titolo}</p>
+                  <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
                   <span
-                    className={`inline-block mt-1 text-[11px] font-bold ${
+                    className={`inline-block mt-0.5 sm:mt-1 text-[10.5px] sm:text-[11px] font-bold ${
                       b.stato === 'disponibile' ? 'text-[var(--ok-text)]' : 'text-[var(--warn-text)]'
                     }`}
                   >
@@ -229,9 +229,9 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     e.stopPropagation();
                     toggleWishlist(b.id);
                   }}
-                  className="w-9 h-9 rounded-full bg-[var(--danger-soft)] text-[#E11D48] flex items-center justify-center shrink-0 btn-press"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--danger-soft)] text-[#E11D48] flex items-center justify-center shrink-0 btn-press"
                 >
-                  <Heart size={15} className="fill-current" />
+                  <Heart size={14} className="fill-current" />
                 </button>
               </div>
             ))}
@@ -240,16 +240,16 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       )}
 
       {readBooks.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <CheckCircle2 size={18} strokeWidth={1.75} className="text-[var(--ok-text)]" />
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <CheckCircle2 size={16} strokeWidth={1.75} className="text-[var(--ok-text)]" />
             <span>Libri letti ({readBooks.length})</span>
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
             {readBooks.map((b) => {
               const reviewed = reviewedBookIds.has(b.id);
               return (
-                <div key={b.id} className="surface-card p-3.5 flex items-center gap-3.5">
+                <div key={b.id} className="surface-card p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3.5">
                   <button
                     type="button"
                     onClick={() => onSelectBook(b.id)}
@@ -261,30 +261,30 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       title={b.titolo}
                       author={b.autore}
                       compact
-                      className="w-12 aspect-[2/3] rounded-lg"
+                      className="w-11 sm:w-12 aspect-[2/3] rounded-lg"
                     />
                   </button>
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => onSelectBook(b.id)}
-                      className="text-left font-display font-bold text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] truncate block w-full"
+                      className="text-left font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] truncate block w-full"
                     >
                       {b.titolo}
                     </button>
-                    <p className="text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
+                    <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate">{b.autore}</p>
                   </div>
                   {!reviewed ? (
                     <button
                       type="button"
                       onClick={() => onOpenReview(b.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] text-xs font-bold shrink-0 btn-press"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold shrink-0 btn-press"
                     >
-                      <PenSquare size={13} />
+                      <PenSquare size={12} />
                       Vota
                     </button>
                   ) : (
-                    <span className="text-[11px] font-semibold text-[var(--ok-text)] shrink-0">
+                    <span className="text-[10.5px] sm:text-[11px] font-semibold text-[var(--ok-text)] shrink-0">
                       Recensito
                     </span>
                   )}
@@ -296,17 +296,17 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       )}
 
       {mieiCaricati.length > 0 && (
-        <section className="space-y-3.5">
-          <h2 className="font-display text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <Upload size={18} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <Upload size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
             <span>Libri che hai portato in catalogo ({mieiCaricati.length})</span>
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {mieiCaricati.map((b) => {
               const scaduto = b.stato === 'noleggiato' && isScaduto(b.scadenza, now);
               return (
-                <div key={b.id} className="surface-card p-4 flex flex-col gap-3">
-                  <div className="flex gap-3.5 items-start">
+                <div key={b.id} className="surface-card p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3">
+                  <div className="flex gap-2.5 sm:gap-3.5 items-start">
                     <button
                       type="button"
                       onClick={() => onSelectBook(b.id)}
@@ -318,20 +318,20 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                         title={b.titolo}
                         author={b.autore}
                         compact
-                        className="w-14 aspect-[2/3] rounded-xl"
+                        className="w-12 sm:w-14 aspect-[2/3] rounded-lg sm:rounded-xl"
                       />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => onSelectBook(b.id)}
-                        className="font-display font-bold text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] text-left line-clamp-2"
+                        className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] hover:text-[var(--brand-soft-text)] text-left line-clamp-2"
                       >
                         {b.titolo}
                       </button>
-                      <p className="text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
+                      <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
                       <span
-                        className={`inline-block mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        className={`inline-block mt-1.5 sm:mt-2 px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold uppercase ${
                           b.stato === 'disponibile'
                             ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
                             : scaduto
@@ -353,7 +353,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       onClick={() => onOpenEditBook(b.id)}
                       className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-semibold btn-press"
                     >
-                      <Pencil size={13} strokeWidth={1.75} />
+                      <Pencil size={12} strokeWidth={1.75} />
                       Modifica scheda
                     </button>
                   )}

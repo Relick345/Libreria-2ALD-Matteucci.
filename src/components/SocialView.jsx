@@ -148,18 +148,18 @@ export function SocialView({ onOpenReview, onReply }) {
   const restLeaderboard = leaderboard.slice(3);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
-            Recensioni & Social
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+            Recensioni &amp; Social
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)]">
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
             Le opinioni della classe, i libri da valutare e i lettori più attivi
           </p>
         </div>
 
-        <div className="inline-flex p-1 rounded-2xl bg-[var(--bg-subtle)] self-start">
+        <div className="inline-flex p-1 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] self-start">
           {tabs.map((item) => {
             const active = subTab === item.id;
             const Icon = item.icon;
@@ -168,7 +168,7 @@ export function SocialView({ onOpenReview, onReply }) {
                 key={item.id}
                 type="button"
                 onClick={() => setSubTab(item.id)}
-                className={`relative z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
+                className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
                   active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
                 }`}
               >
@@ -176,13 +176,13 @@ export function SocialView({ onOpenReview, onReply }) {
                   <motion.span
                     layoutId="social-subtab-pill"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-xl shadow-xs -z-10"
+                    className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-lg sm:rounded-xl shadow-xs -z-10"
                   />
                 )}
-                {Icon && <Icon size={14} strokeWidth={1.75} />}
+                {Icon && <Icon size={13} strokeWidth={1.75} />}
                 <span>{item.label}</span>
                 {item.badge && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand)] text-white text-[10px] font-bold tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand)] text-white text-[9.5px] sm:text-[10px] font-bold tabular-nums">
                     {item.badge}
                   </span>
                 )}
@@ -195,18 +195,18 @@ export function SocialView({ onOpenReview, onReply }) {
       {subTab === 'discussioni' && booksToReview.length > 0 && (
         <div
           style={{ backgroundColor: 'var(--brand-soft)' }}
-          className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="surface-card p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl btn-brand flex items-center justify-center shrink-0">
-              <PenSquare size={18} strokeWidth={1.75} />
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl btn-brand flex items-center justify-center shrink-0">
+              <PenSquare size={16} strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-sm font-bold text-[var(--ink-primary)]">
+              <p className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
                 Hai {booksToReview.length}{' '}
                 {booksToReview.length === 1 ? 'libro pronto da recensire' : 'libri pronti da recensire'}
               </p>
-              <p className="text-xs text-[var(--ink-secondary)]">
+              <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)]">
                 Racconta com&apos;è stato e aiuta gli altri a scegliere.
               </p>
             </div>
@@ -214,7 +214,7 @@ export function SocialView({ onOpenReview, onReply }) {
           <button
             type="button"
             onClick={() => setSubTab('da_recensire')}
-            className="px-4 py-2 rounded-xl btn-brand text-xs font-semibold shrink-0"
+            className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl btn-brand text-xs font-semibold shrink-0 self-start sm:self-auto"
           >
             Vedi libri
           </button>
@@ -224,15 +224,15 @@ export function SocialView({ onOpenReview, onReply }) {
       {subTab === 'discussioni' && (
         <>
           {discussedBooks.length === 0 ? (
-            <div className="surface-card p-12 text-center">
-              <MessageCircleOff size={32} strokeWidth={1.5} className="mx-auto text-[var(--ink-muted)] mb-3" />
-              <p className="text-base font-bold text-[var(--ink-primary)]">Nessuna discussione avviata</p>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1">
+            <div className="surface-card p-8 sm:p-12 text-center">
+              <MessageCircleOff size={28} strokeWidth={1.5} className="mx-auto text-[var(--ink-muted)] mb-2.5" />
+              <p className="text-sm sm:text-base font-bold text-[var(--ink-primary)]">Nessuna discussione avviata</p>
+              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1">
                 Scrivi la prima recensione dopo aver letto o proposto un libro.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
               {discussedBooks.map(({ book, reviewCount, stats }) => (
                 <article
                   key={book.id}
@@ -246,21 +246,21 @@ export function SocialView({ onOpenReview, onReply }) {
                     src={book.copertina}
                     title={book.titolo}
                     author={book.autore}
-                    className="pt-5 pb-4 px-3"
-                    coverClassName="w-22 sm:w-28 aspect-[2/3] rounded-xl"
+                    className="pt-4 pb-2.5 px-2 sm:pt-5 sm:pb-4 sm:px-3"
+                    coverClassName="w-[74px] sm:w-28 aspect-[2/3] rounded-lg sm:rounded-xl"
                   >
-                    <span className="absolute bottom-2.5 right-2.5 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/75 text-white text-[10px] sm:text-[11px] font-bold tabular-nums backdrop-blur-xs">
-                      <MessageSquare size={11} />
+                    <span className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full bg-black/75 text-white text-[9.5px] sm:text-[11px] font-bold tabular-nums backdrop-blur-xs">
+                      <MessageSquare size={10} />
                       {reviewCount}
                     </span>
                   </BookAuraStage>
 
-                  <div className="p-3 sm:p-4 pt-2 flex-1 flex flex-col">
-                    <h3 className="font-display font-bold text-sm sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2">
+                  <div className="p-2.5 sm:p-4 pt-1.5 sm:pt-2 flex-1 flex flex-col">
+                    <h3 className="font-display font-bold text-[13px] sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2">
                       {book.titolo}
                     </h3>
-                    <div className="mt-auto pt-2">
-                      <StarDisplay rating={stats.average} size="sm" />
+                    <div className="mt-auto pt-1.5 sm:pt-2">
+                      <StarDisplay rating={stats.average} size="xs" />
                     </div>
                   </div>
                 </article>

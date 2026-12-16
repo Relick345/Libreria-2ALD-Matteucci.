@@ -86,26 +86,26 @@ export function ProfileModal({ open, onClose, pwa }) {
         aria-modal="true"
         aria-labelledby="profile-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-md overflow-hidden shadow-[var(--shadow-modal)] modal-panel relative max-h-[92dvh] flex flex-col"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-[22px] sm:rounded-3xl w-full max-w-md overflow-hidden shadow-[var(--shadow-modal)] modal-panel relative max-h-[92dvh] flex flex-col"
       >
         {/* Clean soft header (no solid blue bar) */}
-        <div className="px-6 pt-5 pb-2 flex items-center justify-between shrink-0">
-          <h2 id="profile-modal-title" className="font-display text-lg font-bold text-[var(--ink-primary)]">
+        <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-2 flex items-center justify-between shrink-0">
+          <h2 id="profile-modal-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
             Il tuo profilo
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Chiudi profilo"
-            className="w-9 h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center btn-press"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center btn-press"
           >
-            <X size={18} strokeWidth={1.75} />
+            <X size={17} strokeWidth={1.75} />
           </button>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto space-y-5"
+          className="px-4 sm:px-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto space-y-4 sm:space-y-5"
         >
           {/* Avatar + Name Header */}
           <div className="pt-2 flex flex-col items-center">

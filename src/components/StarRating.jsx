@@ -4,11 +4,12 @@ import { Star } from 'lucide-react';
 export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
   const numeric = Number(rating) || 0;
   const rounded = Math.round(numeric);
-  const iconSize = size === 'lg' ? 18 : size === 'md' ? 15 : 13;
+  const iconSize = size === 'lg' ? 18 : size === 'md' ? 15 : size === 'xs' ? 11 : 13;
+  const textCls = size === 'xs' ? 'text-[11px]' : 'text-xs';
 
   if (numeric <= 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)]">
+      <span className={`inline-flex items-center gap-1 ${textCls} font-medium text-[var(--ink-muted)]`}>
         <Star size={iconSize} strokeWidth={1.75} className="opacity-45" />
         <span>Nessun voto</span>
       </span>
@@ -16,7 +17,7 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
   }
 
   return (
-    <div className="inline-flex items-center gap-1.5">
+    <div className={`inline-flex items-center ${size === 'xs' ? 'gap-1' : 'gap-1.5'}`}>
       <div className="inline-flex items-center gap-0.5" aria-label={`Valutazione ${numeric} su 5`}>
         {[1, 2, 3, 4, 5].map((i) => (
           <Star
@@ -27,11 +28,11 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
           />
         ))}
       </div>
-      <span className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
+      <span className={`${textCls} font-semibold text-[var(--ink-primary)] tabular-nums`}>
         {numeric.toFixed(1)}
       </span>
       {count !== null && (
-        <span className="text-xs text-[var(--ink-muted)] tabular-nums">({count})</span>
+        <span className={`${textCls} text-[var(--ink-muted)] tabular-nums`}>({count})</span>
       )}
     </div>
   );

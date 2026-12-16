@@ -143,35 +143,35 @@ export function ProponiView() {
   const coverPreview = filePreview || urlCopertina;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
           Proponi un Libro
         </h1>
-        <p className="text-sm text-[var(--ink-secondary)]">
+        <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
           Cerca il titolo italiano: compiliamo noi copertina, autore, anno e trama in automatico
         </p>
       </div>
 
       {/* Smart Italian Book Lookup */}
-      <div className="surface-card p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-          <Sparkles size={16} strokeWidth={1.8} className="text-[var(--brand-soft-text)]" />
+      <div className="surface-card p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+          <Sparkles size={15} strokeWidth={1.8} className="text-[var(--brand-soft-text)]" />
           <span>Ricerca intelligente (edizioni italiane + trama automatica)</span>
         </div>
 
         <div className="relative">
           <Search
-            size={16}
+            size={15}
             strokeWidth={1.75}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"
+            className="absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"
           />
           <input
             type="search"
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
-            placeholder="Es. La zona morta, La canzone di Achille, Il barone rampante..."
-            className="w-full rounded-2xl field-input pl-10 pr-4 py-2.5 text-base font-medium"
+            placeholder="Es. La zona morta, La canzone di Achille..."
+            className="w-full rounded-xl sm:rounded-2xl field-input pl-9 sm:pl-10 pr-3.5 sm:pr-4 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
           />
         </div>
 
@@ -232,19 +232,19 @@ export function ProponiView() {
       </div>
 
       {/* Main Form */}
-      <form onSubmit={handleSubmit} className="surface-card p-5 sm:p-7 space-y-5">
-        <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
+      <form onSubmit={handleSubmit} className="surface-card p-4 sm:p-7 space-y-4 sm:space-y-5">
+        <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-center sm:items-start">
           <BookAuraStage
             src={coverPreview}
             title={titolo || 'Anteprima'}
             author={autore}
-            className="w-40 py-4 px-4 rounded-2xl bg-[var(--bg-subtle)] shrink-0"
-            coverClassName="w-24 aspect-[2/3] rounded-xl"
+            className="w-32 py-3 px-3 sm:w-40 sm:py-4 sm:px-4 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] shrink-0"
+            coverClassName="w-20 sm:w-24 aspect-[2/3] rounded-lg sm:rounded-xl"
           />
 
-          <div className="flex-1 w-full space-y-4">
+          <div className="flex-1 w-full space-y-3 sm:space-y-4">
             <div>
-              <label htmlFor="prop-titolo" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+              <label htmlFor="prop-titolo" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
                 Titolo *
               </label>
               <input
@@ -254,13 +254,13 @@ export function ProponiView() {
                 onChange={(e) => setTitolo(e.target.value)}
                 required
                 placeholder="Es. La zona morta"
-                className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
+                className="w-full rounded-xl sm:rounded-2xl field-input px-3 sm:px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="prop-autore" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                <label htmlFor="prop-autore" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
                   Autore *
                 </label>
                 <input
@@ -270,11 +270,11 @@ export function ProponiView() {
                   onChange={(e) => setAutore(e.target.value)}
                   required
                   placeholder="Es. Stephen King"
-                  className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
+                  className="w-full rounded-xl sm:rounded-2xl field-input px-3 sm:px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
                 />
               </div>
               <div>
-                <label htmlFor="prop-anno" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+                <label htmlFor="prop-anno" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
                   Anno
                 </label>
                 <input
@@ -283,7 +283,7 @@ export function ProponiView() {
                   value={anno}
                   onChange={(e) => setAnno(e.target.value)}
                   placeholder="1979"
-                  className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium tabular-nums"
+                  className="w-full rounded-xl sm:rounded-2xl field-input px-3 sm:px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium tabular-nums"
                 />
               </div>
             </div>

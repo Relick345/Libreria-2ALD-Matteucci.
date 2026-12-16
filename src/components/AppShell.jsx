@@ -75,18 +75,18 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
 
       {/* Sticky Translucent Header */}
       <header className="sticky top-0 z-40 chrome-translucent border-b border-[var(--border-subtle)] pt-safe">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-12 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => onChangeTab('catalogo')}
-            className="flex items-center gap-2.5 text-left btn-press"
+            className="flex items-center gap-2 sm:gap-2.5 text-left btn-press min-w-0"
           >
             <img
               src="./icons/icon-192.png"
               alt="Libreria 2ALD"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl img-outline shrink-0 shadow-xs"
+              className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl img-outline shrink-0 shadow-xs"
             />
-            <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--ink-primary)]">
+            <span className="font-display text-base sm:text-xl font-bold tracking-tight text-[var(--ink-primary)] truncate">
               Libreria <span className="text-[var(--brand)]">2ALD</span>
             </span>
           </button>
@@ -145,21 +145,21 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => onChangeTab('admin')}
                 aria-label="Pannello Admin"
-                className={`md:hidden relative w-9 h-9 rounded-xl flex items-center justify-center btn-press ${
+                className={`md:hidden relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center btn-press ${
                   activeTab === 'admin'
                     ? 'btn-brand'
                     : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]'
                 }`}
               >
-                <ShieldCheck size={17} strokeWidth={1.75} />
+                <ShieldCheck size={15} strokeWidth={1.75} />
                 {pendingCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--danger)] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--danger)] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums">
                     {pendingCount}
                   </span>
                 )}
@@ -171,13 +171,13 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 type="button"
                 onClick={() => onChangeTab('god')}
                 aria-label="L'Olimpo"
-                className={`md:hidden w-9 h-9 rounded-xl flex items-center justify-center btn-press ${
+                className={`md:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center btn-press ${
                   activeTab === 'god'
                     ? 'bg-[#171C28] text-white'
                     : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]'
                 }`}
               >
-                <Sparkles size={17} strokeWidth={1.75} />
+                <Sparkles size={15} strokeWidth={1.75} />
               </button>
             )}
 
@@ -187,7 +187,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               onClick={toggleQuickTheme}
               aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
               title="Cambia tema Chiaro/Scuro"
-              className="w-9 h-9 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center btn-press overflow-hidden"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center btn-press overflow-hidden"
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
@@ -199,9 +199,9 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                   className="flex items-center justify-center"
                 >
                   {resolvedTheme === 'dark' ? (
-                    <Sun size={16} strokeWidth={1.8} />
+                    <Sun size={15} strokeWidth={1.8} />
                   ) : (
-                    <Moon size={16} strokeWidth={1.8} />
+                    <Moon size={15} strokeWidth={1.8} />
                   )}
                 </motion.span>
               </AnimatePresence>
@@ -213,7 +213,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 onClick={pwa.triggerInstall}
                 aria-label="Installa o aggiungi alla schermata Home"
                 title={`Aggiungi alla Home (${pwa.deviceInfo?.osLabel || 'App'})`}
-                className="w-9 h-9 sm:w-auto sm:px-3 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-bold btn-press"
+                className="w-8 h-8 sm:w-auto sm:h-9 sm:px-3 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-bold btn-press"
               >
                 <Download size={15} strokeWidth={1.85} />
                 <span className="hidden sm:inline">App</span>
@@ -223,7 +223,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             <button
               type="button"
               onClick={onOpenProfile}
-              className="flex items-center gap-2 pl-1.5 pr-2 sm:pr-2.5 py-1 rounded-full bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] btn-press"
+              className="flex items-center gap-2 pl-1 pr-1.5 sm:pl-1.5 sm:pr-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] btn-press"
             >
               <Avatar src={userData.avatar} name={displayName} size="sm" />
               <span className="hidden lg:inline text-xs font-bold text-[var(--ink-primary)] max-w-[140px] truncate">
@@ -241,9 +241,9 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               onClick={logout}
               aria-label="Esci dall'account"
               title="Esci"
-              className="w-9 h-9 sm:w-auto sm:px-3 sm:h-9 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--danger-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-semibold btn-press"
+              className="w-8 h-8 sm:w-auto sm:px-3 sm:h-9 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--danger-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-semibold btn-press"
             >
-              <LogOut size={15} strokeWidth={1.75} />
+              <LogOut size={14} strokeWidth={1.75} />
               <span className="hidden sm:inline">Esci</span>
             </button>
           </div>
@@ -258,16 +258,16 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-7 pb-28 md:pb-12">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-7 pb-22 md:pb-12">
         {children}
       </main>
 
       {/* Mobile Native Floating Glass Dock */}
       <nav
         aria-label="Menu mobile"
-        className="md:hidden fixed inset-x-3.5 bottom-[max(0.7rem,env(safe-area-inset-bottom,0px))] z-40 max-w-md mx-auto mobile-floating-dock rounded-[26px] p-1.5"
+        className="md:hidden fixed inset-x-3 bottom-[max(0.45rem,env(safe-area-inset-bottom,0px))] z-40 max-w-md mx-auto mobile-floating-dock rounded-[20px] p-1"
       >
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-4 gap-0.5">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -276,7 +276,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[20px] transition-colors btn-press ${
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-[16px] transition-colors btn-press ${
                   isActive ? 'text-white' : 'text-[var(--ink-secondary)]'
                 }`}
               >
@@ -285,18 +285,18 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                     layoutId="mobile-tab-pill"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
                     style={{ backgroundImage: 'linear-gradient(135deg, var(--brand), var(--brand-to))' }}
-                    className="absolute inset-0 rounded-[20px] shadow-sm -z-10"
+                    className="absolute inset-0 rounded-[16px] shadow-sm -z-10"
                   />
                 )}
                 <motion.div
-                  animate={isActive ? { scale: 1.08 } : { scale: 1 }}
+                  animate={isActive ? { scale: 1.06 } : { scale: 1 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 28 }}
                   className="relative"
                 >
-                  <Icon size={20} strokeWidth={isActive ? 2.1 : 1.75} />
+                  <Icon size={17} strokeWidth={isActive ? 2.1 : 1.75} />
                   {tab.badge && (
                     <span
-                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                      className={`absolute -top-1.5 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ${
                         isActive
                           ? 'bg-white text-[var(--brand)]'
                           : tab.badgeTone === 'danger'
@@ -308,7 +308,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                     </span>
                   )}
                 </motion.div>
-                <span className={`text-[10.5px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
+                <span className={`text-[9.5px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
                   {tab.mobileLabel || tab.label}
                 </span>
               </button>

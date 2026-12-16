@@ -59,23 +59,23 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
         aria-modal="true"
         aria-labelledby="approve-loan-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-md p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-[var(--shadow-modal)] modal-panel relative"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-[22px] sm:rounded-3xl w-full max-w-md p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-[var(--shadow-modal)] modal-panel relative"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Chiudi"
-          className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press"
+          className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press"
         >
-          <X size={18} strokeWidth={1.75} />
+          <X size={17} strokeWidth={1.75} />
         </button>
 
-        <div className="flex items-center gap-3 pr-8">
-          <div className="w-11 h-11 rounded-2xl bg-[var(--ok-soft)] text-[var(--ok-text)] flex items-center justify-center shrink-0">
-            <BookCheck size={21} strokeWidth={1.8} />
+        <div className="flex items-center gap-2.5 sm:gap-3 pr-8">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-[var(--ok-soft)] text-[var(--ok-text)] flex items-center justify-center shrink-0">
+            <BookCheck size={19} strokeWidth={1.8} />
           </div>
           <div className="min-w-0">
-            <h2 id="approve-loan-title" className="font-display text-lg font-bold text-[var(--ink-primary)]">
+            <h2 id="approve-loan-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
               Approva prestito
             </h2>
             <p className="text-xs text-[var(--ink-secondary)] truncate">

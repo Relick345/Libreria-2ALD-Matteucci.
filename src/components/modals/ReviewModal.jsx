@@ -63,11 +63,11 @@ export function ReviewModal({ bookId, onClose }) {
         aria-modal="true"
         aria-labelledby="review-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel overflow-hidden"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-[22px] sm:rounded-3xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel overflow-hidden"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="min-w-0 pr-3">
-            <h2 id="review-modal-title" className="font-display text-lg font-bold text-[var(--ink-primary)]">
+            <h2 id="review-modal-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
               Scrivi una recensione
             </h2>
             <p className="text-xs sm:text-sm font-medium text-[var(--ink-secondary)] mt-0.5 truncate">
@@ -78,15 +78,15 @@ export function ReviewModal({ bookId, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Chiudi"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press shrink-0"
           >
-            <X size={18} strokeWidth={1.75} />
+            <X size={17} strokeWidth={1.75} />
           </button>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto"
+          className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-3 sm:space-y-4 overflow-y-auto"
         >
           <div className="py-2 rounded-2xl bg-[var(--bg-subtle)]">
             <StarPicker value={voto} onChange={setVoto} />

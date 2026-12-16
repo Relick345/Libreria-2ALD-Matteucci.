@@ -72,30 +72,30 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
   const loanedTotal = books.filter((b) => b.stato === 'noleggiato').length;
 
   return (
-    <div className="space-y-10">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="space-y-6 sm:space-y-10">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
             Gestione Biblioteca
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)]">
+          <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
             Approva richieste, gestisci prestiti, catalogo e utenti
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
-          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold tabular-nums">
+          <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
             {requests.length} in attesa
           </span>
-          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
+          <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
             {loanedTotal} in prestito
           </span>
           {expiredTotal > 0 && (
-            <span className="px-3 py-1.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] font-bold">
+            <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] font-bold">
               {expiredTotal} scaduti
             </span>
           )}
-          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
+          <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
             {users.length} utenti
           </span>
         </div>
@@ -172,12 +172,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
             Nessuna richiesta in attesa di approvazione.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {requests.map((r) => {
               const isBookProposal = r.tipo === 'nuovo_libro';
 
               return (
-                <div key={r.id} className="surface-card p-5 flex flex-col justify-between gap-4">
+                <div key={r.id} className="surface-card p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span

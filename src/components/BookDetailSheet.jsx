@@ -119,60 +119,60 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             author={book.autore}
             eager
             intensity="hero"
-            className="pt-10 pb-6 px-6"
-            coverClassName="w-32 sm:w-40 aspect-[2/3] rounded-2xl"
+            className="pt-7 pb-4 px-4 sm:pt-10 sm:pb-6 sm:px-6"
+            coverClassName="w-24 sm:w-38 aspect-[2/3] rounded-xl sm:rounded-2xl"
           />
         </motion.div>
 
-        <div className="px-5 sm:px-7 pt-2 space-y-6">
+        <div className="px-4 sm:px-7 pt-1.5 sm:pt-2 space-y-4 sm:space-y-6">
           <div className="text-center sm:text-left">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2.5">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mb-2">
               {book.stato === 'disponibile' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-xs font-bold">
-                  <Check size={12} strokeWidth={2.3} />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] sm:text-xs font-bold">
+                  <Check size={11} strokeWidth={2.3} />
                   Disponibile
                 </span>
               ) : scaduto ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold">
-                  <AlertTriangle size={12} strokeWidth={2.2} />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] sm:text-xs font-bold">
+                  <AlertTriangle size={11} strokeWidth={2.2} />
                   Prestito scaduto
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-xs font-bold">
-                  <Clock size={12} strokeWidth={2} />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold">
+                  <Clock size={11} strokeWidth={2} />
                   In prestito
                 </span>
               )}
 
               {book.data_pubblicazione && (
-                <span className="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-xs font-semibold tabular-nums">
+                <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold tabular-nums">
                   {book.data_pubblicazione}
                 </span>
               )}
             </div>
 
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight text-balance">
+            <h2 className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight text-balance">
               {book.titolo}
             </h2>
-            <p className="mt-1 text-sm sm:text-base font-semibold text-[var(--brand-soft-text)]">
+            <p className="mt-0.5 sm:mt-1 text-xs sm:text-base font-semibold text-[var(--brand-soft-text)]">
               {book.autore}
             </p>
             {owner && (
-              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[var(--ink-muted)]">
                 Proposto da <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
               </p>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-              <div className="px-3.5 py-2 rounded-2xl bg-[var(--bg-subtle)]">
-                <StarDisplay rating={stats.average} count={stats.count} size="md" />
+            <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)]">
+                <StarDisplay rating={stats.average} count={stats.count} size="sm" />
               </div>
 
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 onClick={() => toggleWishlist(book.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold transition-colors ${
                   isSaved
                     ? 'bg-[#E11D48] text-white'
                     : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
@@ -183,7 +183,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                   transition={{ duration: 0.3 }}
                   className="inline-flex"
                 >
-                  <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                  <Heart size={13} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
                 </motion.span>
                 {isSaved ? 'Salvato' : 'Da leggere'}
               </motion.button>
@@ -193,9 +193,9 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                   type="button"
                   whileTap={{ scale: 0.94 }}
                   onClick={() => onOpenReview(book.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
                 >
-                  <PenSquare size={14} strokeWidth={1.75} />
+                  <PenSquare size={13} strokeWidth={1.75} />
                   Recensisci
                 </motion.button>
               )}
@@ -286,13 +286,13 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
       </div>
 
       {book.stato === 'disponibile' && (
-        <div className="shrink-0 px-5 sm:px-7 py-3.5 pb-[calc(0.9rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[var(--bg-card-solid)] border-t border-[var(--border-subtle)]">
+        <div className="shrink-0 px-4 sm:px-7 py-2.5 sm:py-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[var(--bg-card-solid)] border-t border-[var(--border-subtle)]">
           <motion.button
             type="button"
             whileTap={{ scale: 0.98 }}
             disabled={giaRichiesto || requesting}
             onClick={handleRequestLoan}
-            className={`w-full py-3 rounded-2xl font-semibold text-sm sm:text-base ${
+            className={`w-full py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-semibold text-sm sm:text-base ${
               giaRichiesto
                 ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
                 : 'btn-brand'
