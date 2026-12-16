@@ -222,48 +222,64 @@ export function CatalogoView({ onSelectBook }) {
             </div>
           </div>
 
-          <div
-            ref={carouselRef}
-            onScroll={updateCarouselButtons}
-            className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0"
-          >
-            {topRatedBooks.map((b) => {
-              const stats = statsMap.get(b.id) || { average: 0, count: 0 };
-              return (
-                <div
-                  key={b.id}
-                  onClick={() => onSelectBook(b.id)}
-                  className="snap-start shrink-0 w-[265px] sm:w-[295px] surface-card-interactive overflow-hidden flex items-center gap-3.5 p-3 cursor-pointer group"
-                >
-                  <BookAuraStage
-                    src={b.copertina}
-                    title={b.titolo}
-                    author={b.autore}
-                    eager
-                    className="w-20 h-28 rounded-2xl shrink-0"
-                    coverClassName="w-16 aspect-[2/3] rounded-lg"
-                  />
-                  <div className="min-w-0 flex-1 py-0.5">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mb-1.5 ${
-                        b.stato === 'disponibile'
-                          ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
-                          : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
-                      }`}
-                    >
-                      {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
-                    </span>
-                    <h3 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
-                      {b.titolo}
-                    </h3>
-                    <p className="text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
-                    <div className="mt-2">
-                      <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+          <div className="relative">
+            <div
+              ref={carouselRef}
+              onScroll={updateCarouselButtons}
+              className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0"
+            >
+              {topRatedBooks.map((b) => {
+                const stats = statsMap.get(b.id) || { average: 0, count: 0 };
+                return (
+                  <div
+                    key={b.id}
+                    onClick={() => onSelectBook(b.id)}
+                    className="snap-start shrink-0 w-[265px] sm:w-[295px] surface-card-interactive overflow-hidden flex items-center gap-3.5 p-3 cursor-pointer group"
+                  >
+                    <BookAuraStage
+                      src={b.copertina}
+                      title={b.titolo}
+                      author={b.autore}
+                      eager
+                      className="w-20 h-28 rounded-2xl shrink-0"
+                      coverClassName="w-16 aspect-[2/3] rounded-lg"
+                    />
+                    <div className="min-w-0 flex-1 py-0.5">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mb-1.5 ${
+                          b.stato === 'disponibile'
+                            ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
+                            : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
+                        }`}
+                      >
+                        {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
+                      </span>
+                      <h3 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
+                        {b.titolo}
+                      </h3>
+                      <p className="text-xs text-[var(--ink-secondary)] truncate mt-0.5">{b.autore}</p>
+                      <div className="mt-2">
+                        <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            {canScrollLeft && (
+              <div
+                aria-hidden="true"
+                style={{ backgroundImage: 'linear-gradient(to right, var(--bg-ground), transparent)' }}
+                className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-10 z-10"
+              />
+            )}
+            {canScrollRight && (
+              <div
+                aria-hidden="true"
+                style={{ backgroundImage: 'linear-gradient(to left, var(--bg-ground), transparent)' }}
+                className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-12 z-10"
+              />
+            )}
           </div>
         </section>
       )}
@@ -431,7 +447,13 @@ export function CatalogoView({ onSelectBook }) {
                         : 'bg-[var(--bg-card-solid)]/90 backdrop-blur-xs text-[var(--ink-secondary)] hover:text-[#E11D48]'
                     }`}
                   >
-                    <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                    <motion.span
+                      animate={isSaved ? { scale: [1, 1.32, 0.94, 1] } : { scale: 1 }}
+                      transition={{ duration: 0.3 }}
+                      className="inline-flex"
+                    >
+                      <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                    </motion.span>
                   </motion.button>
 
                   <div className="absolute top-2.5 right-2.5 z-20">

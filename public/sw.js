@@ -1,4 +1,4 @@
-const CACHE_NAME = 'libreria-2ald-v7';
+const CACHE_NAME = 'libreria-2ald-v8';
 const PRECACHE_URLS = [
   './',
   './index.html',

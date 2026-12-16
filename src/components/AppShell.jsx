@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   Backpack,
@@ -9,7 +9,6 @@ import {
   Sparkles,
   LogOut,
   Download,
-  Share,
   WifiOff,
   Sun,
   Moon,
@@ -17,7 +16,6 @@ import {
 import { useLibrary } from '../hooks/useLibrary';
 import { useTheme } from '../hooks/useTheme';
 import { Avatar } from './Avatar';
-import { InstallBanner } from './InstallBanner';
 import { isScaduto } from '../lib/utils';
 
 export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children }) {
@@ -189,24 +187,36 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               onClick={toggleQuickTheme}
               aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
               title="Cambia tema Chiaro/Scuro"
-              className="w-9 h-9 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center btn-press"
+              className="w-9 h-9 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center btn-press overflow-hidden"
             >
-              {resolvedTheme === 'dark' ? (
-                <Sun size={16} strokeWidth={1.8} />
-              ) : (
-                <Moon size={16} strokeWidth={1.8} />
-              )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={resolvedTheme}
+                  initial={{ rotate: -40, scale: 0.6, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: 40, scale: 0.6, opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex items-center justify-center"
+                >
+                  {resolvedTheme === 'dark' ? (
+                    <Sun size={16} strokeWidth={1.8} />
+                  ) : (
+                    <Moon size={16} strokeWidth={1.8} />
+                  )}
+                </motion.span>
+              </AnimatePresence>
             </button>
 
             {pwa?.canInstall && (
               <button
                 type="button"
                 onClick={pwa.triggerInstall}
-                title={pwa.isIOSSafari ? 'Installa su iPhone' : 'Installa app'}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-xs font-bold btn-press"
+                aria-label="Installa o aggiungi alla schermata Home"
+                title={`Aggiungi alla Home (${pwa.deviceInfo?.osLabel || 'App'})`}
+                className="w-9 h-9 sm:w-auto sm:px-3 rounded-xl bg-[var(--bg-card-solid)] text-[var(--brand-soft-text)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-bold btn-press"
               >
-                {pwa.isIOSSafari ? <Share size={14} strokeWidth={1.75} /> : <Download size={14} strokeWidth={1.75} />}
-                <span>Installa</span>
+                <Download size={15} strokeWidth={1.85} />
+                <span className="hidden sm:inline">App</span>
               </button>
             )}
 
@@ -249,7 +259,6 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-7 pb-28 md:pb-12">
-        <InstallBanner pwa={pwa} />
         {children}
       </main>
 

@@ -1,10 +1,91 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+
+export function detectDeviceAndBrowser(
+  userAgent = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '',
+  platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '',
+  maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0
+) {
+  const ua = String(userAgent || '');
+  const plat = String(platform || '');
+
+  // Detect OS / Device
+  let os = 'other';
+  if (/iPad/.test(ua) || (plat === 'MacIntel' && maxTouchPoints > 1)) {
+    os = 'ipados';
+  } else if (/iPhone|iPod/.test(ua)) {
+    os = 'ios';
+  } else if (/Android/i.test(ua)) {
+    os = 'android';
+  } else if (/Macintosh|Mac OS X/i.test(ua) || /Mac/.test(plat)) {
+    os = 'macos';
+  } else if (/Windows/i.test(ua) || /Win/.test(plat)) {
+    os = 'windows';
+  } else if (/Linux|X11/i.test(ua) || /Linux/.test(plat)) {
+    os = 'linux';
+  }
+
+  // Detect in-app webview browsers (Instagram, WhatsApp, TikTok, Facebook, etc.)
+  const isInAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Bytedance|Snapchat|Line\/|;\s*wv\)/i.test(ua);
+
+  // Detect Browser
+  let browser = 'other';
+  if (isInAppBrowser) {
+    browser = 'inapp';
+  } else if (/SamsungBrowser/i.test(ua)) {
+    browser = 'samsung';
+  } else if (/EdgA|EdgiOS|\bEdg\//i.test(ua)) {
+    browser = 'edge';
+  } else if (/OPR\/|OPT\/|Opera/i.test(ua)) {
+    browser = 'opera';
+  } else if (/Firefox|FxiOS/i.test(ua)) {
+    browser = 'firefox';
+  } else if (/Chrome|CriOS/i.test(ua)) {
+    browser = 'chrome';
+  } else if (/Safari/i.test(ua) && os !== 'android') {
+    browser = 'safari';
+  }
+
+  const osLabels = {
+    ios: 'iPhone',
+    ipados: 'iPad',
+    android: 'Android',
+    macos: 'Mac',
+    windows: 'Windows',
+    linux: 'Linux',
+    other: 'Dispositivo',
+  };
+
+  const browserLabels = {
+    safari: 'Safari',
+    chrome: 'Chrome',
+    edge: 'Edge',
+    firefox: 'Firefox',
+    samsung: 'Samsung Internet',
+    opera: 'Opera',
+    inapp: 'Browser interno',
+    other: 'Browser',
+  };
+
+  const platformTab =
+    os === 'ios' || os === 'ipados' ? 'ios' : os === 'android' ? 'android' : 'desktop';
+
+  return {
+    os,
+    browser,
+    isInAppBrowser,
+    osLabel: osLabels[os] || 'Dispositivo',
+    browserLabel: browserLabels[browser] || 'Browser',
+    platformTab,
+    isAppleMobile: os === 'ios' || os === 'ipados',
+  };
+}
 
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [isIOSSafari, setIsIOSSafari] = useState(false);
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+
+  const deviceInfo = useMemo(() => detectDeviceAndBrowser(), []);
 
   useEffect(() => {
     const checkStandalone = () => {
@@ -14,10 +95,6 @@ export function usePWAInstall() {
     };
     checkStandalone();
 
-    const ua = window.navigator.userAgent || '';
-    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    setIsIOSSafari(isIOS);
-
     const handleBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
@@ -26,6 +103,7 @@ export function usePWAInstall() {
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
       setIsStandalone(true);
+      setShowGuide(false);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
@@ -41,33 +119,40 @@ export function usePWAInstall() {
   }, []);
 
   const canPromptNative = Boolean(deferredPrompt);
-  const canInstall = !isStandalone && (canPromptNative || isIOSSafari);
+  const isIOSSafari = deviceInfo.isAppleMobile && deviceInfo.browser === 'safari';
+  const canInstall = !isStandalone;
+
+  const openGuide = useCallback(() => {
+    setShowGuide(true);
+  }, []);
 
   const triggerInstall = useCallback(async () => {
     if (deferredPrompt) {
-      deferredPrompt.prompt();
       try {
+        deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
           setDeferredPrompt(null);
+          return;
         }
       } catch {
-        // Ignore user dismiss errors
+        // Fallback to visual guide if native prompt fails or was dismissed
       }
-      return;
     }
-    if (isIOSSafari) {
-      setShowIOSGuide(true);
-    }
-  }, [deferredPrompt, isIOSSafari]);
+    setShowGuide(true);
+  }, [deferredPrompt]);
 
   return {
     isStandalone,
     isIOSSafari,
     canPromptNative,
     canInstall,
-    showIOSGuide,
-    setShowIOSGuide,
+    deviceInfo,
+    showGuide,
+    setShowGuide,
+    showIOSGuide: showGuide,
+    setShowIOSGuide: setShowGuide,
+    openGuide,
     triggerInstall,
   };
 }

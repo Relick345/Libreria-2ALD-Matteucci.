@@ -108,14 +108,21 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
   const innerContent = (
     <div className="flex flex-col h-full overflow-hidden text-[var(--ink-primary)]">
       <div className="flex-1 overflow-y-auto overscroll-contain pb-8">
-        <BookAuraStage
-          src={book.copertina}
-          title={book.titolo}
-          author={book.autore}
-          eager
-          className="pt-8 pb-6 px-6 bg-[var(--bg-subtle)]"
-          coverClassName="w-32 sm:w-40 aspect-[2/3] rounded-2xl"
-        />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        >
+          <BookAuraStage
+            src={book.copertina}
+            title={book.titolo}
+            author={book.autore}
+            eager
+            intensity="hero"
+            className="pt-10 pb-6 px-6"
+            coverClassName="w-32 sm:w-40 aspect-[2/3] rounded-2xl"
+          />
+        </motion.div>
 
         <div className="px-5 sm:px-7 pt-2 space-y-6">
           <div className="text-center sm:text-left">
@@ -171,7 +178,13 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                     : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                 }`}
               >
-                <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                <motion.span
+                  animate={isSaved ? { scale: [1, 1.32, 0.94, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.3 }}
+                  className="inline-flex"
+                >
+                  <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                </motion.span>
                 {isSaved ? 'Salvato' : 'Da leggere'}
               </motion.button>
 
@@ -331,8 +344,8 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           aria-label={book.titolo}
           className="fixed inset-x-0 bottom-0 z-[81] mt-14 flex h-[92dvh] flex-col rounded-t-[28px] bg-[var(--bg-card-solid)] outline-none shadow-2xl overflow-hidden"
         >
-          <div className="pt-2.5 pb-1.5 flex items-center justify-center shrink-0 bg-[var(--bg-subtle)]">
-            <div className="w-10 h-1 rounded-full bg-[var(--ink-muted)]/40" />
+          <div className="pointer-events-none absolute top-2.5 inset-x-0 z-30 flex justify-center">
+            <div className="w-10 h-1 rounded-full bg-white/75 shadow-xs backdrop-blur-xs" />
           </div>
           <button
             type="button"

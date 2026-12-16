@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Camera,
   Download,
-  Share,
+  CheckCircle2,
   X,
   Award,
   BookCheck,
@@ -244,16 +244,23 @@ export function ProfileModal({ open, onClose, pwa }) {
             </div>
           </div>
 
-          {pwa?.canInstall && (
+          {pwa?.isStandalone ? (
+            <div className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] font-semibold text-xs">
+              <CheckCircle2 size={15} strokeWidth={2} />
+              <span>App già installata su questo dispositivo</span>
+            </div>
+          ) : pwa?.canInstall ? (
             <button
               type="button"
               onClick={pwa.triggerInstall}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)] font-semibold text-sm btn-press"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)] font-semibold text-xs sm:text-sm btn-press"
             >
-              {pwa.isIOSSafari ? <Share size={16} strokeWidth={1.75} /> : <Download size={16} strokeWidth={1.75} />}
-              {pwa.isIOSSafari ? 'Come installare su iPhone' : 'Installa app sul dispositivo'}
+              <Download size={16} strokeWidth={1.85} />
+              <span>
+                Aggiungi alla schermata Home ({pwa.deviceInfo?.osLabel} · {pwa.deviceInfo?.browserLabel})
+              </span>
             </button>
-          )}
+          ) : null}
 
           {wishlist.length > 0 && (
             <p className="text-center text-xs text-[var(--ink-muted)] tabular-nums">

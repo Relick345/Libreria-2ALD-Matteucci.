@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Download, Eye, EyeOff, Share, ArrowRight, Sun, Moon } from 'lucide-react';
+import { Download, Eye, EyeOff, ArrowRight, Sun, Moon } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useTheme } from '../hooks/useTheme';
 
@@ -50,9 +50,20 @@ export function AuthScreen({ pwa }) {
         type="button"
         onClick={toggleQuickTheme}
         aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-        className="fixed top-[max(1rem,env(safe-area-inset-top,0px))] right-4 z-20 w-10 h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press"
+        className="fixed top-[max(1rem,env(safe-area-inset-top,0px))] right-4 z-20 w-10 h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
       >
-        {resolvedTheme === 'dark' ? <Sun size={18} strokeWidth={1.85} /> : <Moon size={18} strokeWidth={1.85} />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={resolvedTheme}
+            initial={{ rotate: -40, scale: 0.6, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            exit={{ rotate: 40, scale: 0.6, opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="flex items-center justify-center"
+          >
+            {resolvedTheme === 'dark' ? <Sun size={18} strokeWidth={1.85} /> : <Moon size={18} strokeWidth={1.85} />}
+          </motion.span>
+        </AnimatePresence>
       </button>
 
       {/* Soft atmospheric background orbs */}
@@ -240,29 +251,22 @@ export function AuthScreen({ pwa }) {
           </form>
         </div>
 
-        {/* Installazione PWA su telefono */}
+        {/* Installazione discreta PWA (rileva dispositivo e browser) */}
         {pwa?.canInstall && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.98 }}
-            onClick={pwa.triggerInstall}
-            className="mt-4 w-full surface-card px-4 py-3 flex items-center justify-between text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)] flex items-center justify-center shrink-0">
-                {pwa.isIOSSafari ? <Share size={17} strokeWidth={1.75} /> : <Download size={17} strokeWidth={1.75} />}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-[var(--ink-primary)]">Installa sul dispositivo</p>
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  {pwa.isIOSSafari
-                    ? 'Aggiungi alla schermata Home di iPhone'
-                    : 'Usa Libreria 2ALD come app dedicata'}
-                </p>
-              </div>
-            </div>
-            <ArrowRight size={16} strokeWidth={1.75} className="text-[var(--ink-muted)]" />
-          </motion.button>
+          <div className="mt-4 flex justify-center">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={pwa.triggerInstall}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
+            >
+              <Download size={14} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
+              <span>Aggiungi alla Home</span>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[10px] font-bold">
+                {pwa.deviceInfo?.osLabel} · {pwa.deviceInfo?.browserLabel}
+              </span>
+            </motion.button>
+          </div>
         )}
       </motion.div>
     </div>

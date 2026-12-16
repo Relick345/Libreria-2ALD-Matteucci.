@@ -34,6 +34,8 @@
   --chrome-bg: rgba(246, 248, 252, 0.84);
   --dock-bg: rgba(255, 255, 255, 0.88);
   --aura-fade: rgba(255, 255, 255, 0.82);
+  --aura-fade-mid: rgba(255, 255, 255, 0.24);
+  --aura-fade-end: rgba(255, 255, 255, 0.94);
   --aura-orb-1: rgba(165, 180, 252, 0.42);
   --aura-orb-2: rgba(253, 224, 178, 0.46);
 
@@ -73,6 +75,8 @@
   --chrome-bg: rgba(11, 15, 26, 0.82);
   --dock-bg: rgba(20, 27, 45, 0.88);
   --aura-fade: rgba(20, 27, 45, 0.85);
+  --aura-fade-mid: rgba(20, 27, 45, 0.28);
+  --aura-fade-end: rgba(20, 27, 45, 0.94);
   --aura-orb-1: rgba(99, 102, 241, 0.22);
   --aura-orb-2: rgba(245, 158, 11, 0.15);
 
@@ -196,6 +200,10 @@
     transition: background-color 220ms ease, color 220ms ease;
   }
 
+  body {
+    overflow-x: clip;
+  }
+
   ::selection {
     background-color: var(--brand-soft);
     color: var(--brand-soft-text);
@@ -294,20 +302,22 @@
   transition: background-color 220ms ease;
 }
 
-/* Friendly Rounded Surfaces */
-.surface-card {
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-card);
-  border-radius: 24px;
-}
+@layer components {
+  /* Friendly Rounded Surfaces */
+  .surface-card {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-card);
+    border-radius: 24px;
+  }
 
-.surface-card-interactive {
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-card);
-  border-radius: 24px;
-  transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+  .surface-card-interactive {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-card);
+    border-radius: 24px;
+    transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+  }
 }
 
 .surface-card-interactive:active {
@@ -364,27 +374,60 @@
 .book-aura-stage {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
 }
 
 .book-aura-blur {
-  transform: scale(1.3) translateZ(0);
-  filter: blur(22px) saturate(1.5);
-  transition: transform 350ms var(--ease-out), opacity 300ms ease;
+  transform: scale(1.36) translateZ(0);
+  filter: blur(26px) saturate(1.85) brightness(1.03);
+  transition: transform 420ms var(--ease-out), opacity 320ms ease, filter 420ms var(--ease-out);
+  will-change: transform;
+}
+
+[data-theme="dark"] .book-aura-blur {
+  filter: blur(28px) saturate(1.75) brightness(0.86);
+}
+
+.book-aura-halo {
+  transform: scale(1.18) translateZ(0);
+  filter: blur(18px) saturate(2);
+  transition: transform 420ms var(--ease-out), opacity 320ms ease;
   will-change: transform;
 }
 
 .book-aura-object {
-  transition: transform 300ms var(--ease-out), filter 300ms var(--ease-out);
-  filter: drop-shadow(0 12px 22px rgba(15, 23, 42, 0.28));
+  transition: transform 360ms var(--ease-out), filter 360ms var(--ease-out);
+  filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.28));
+}
+
+.book-cover-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.24) 48%,
+    transparent 70%
+  );
+  transform: translateX(-115%);
+  transition: transform 640ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .group:hover .book-aura-blur {
-    transform: scale(1.38) translateZ(0);
+    transform: scale(1.48) translateZ(0);
+  }
+  .group:hover .book-aura-halo {
+    transform: scale(1.32) translateZ(0);
+    opacity: 0.72;
   }
   .group:hover .book-aura-object {
-    transform: translateY(-5px) rotate(-1.2deg) scale(1.03);
-    filter: drop-shadow(0 18px 28px rgba(15, 23, 42, 0.35));
+    transform: translateY(-6px) rotate(-1.4deg) scale(1.04);
+    filter: drop-shadow(0 20px 30px rgba(15, 23, 42, 0.36));
+  }
+  .group:hover .book-cover-sheen {
+    transform: translateX(115%);
   }
 }
 
@@ -499,7 +542,9 @@
   }
   .surface-card-interactive,
   .book-aura-blur,
+  .book-aura-halo,
   .book-aura-object,
+  .book-cover-sheen,
   .btn-press,
   .btn-brand {
     transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;

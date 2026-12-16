@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Backpack,
   Heart,
@@ -10,8 +11,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
-import { formatShortDate, isScaduto, tempoRimanente } from '../lib/utils';
-import { BookCover } from './BookCover';
+import { DAY_MS, formatShortDate, isScaduto, tempoRimanente, toMillis } from '../lib/utils';
+import { BookAuraStage, BookCover } from './BookCover';
 
 export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoCatalog }) {
   const {
@@ -82,23 +83,27 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {inPrestito.map((b) => {
               const scaduto = isScaduto(b.scadenza, now);
+              const remainingMs = Math.max(0, toMillis(b.scadenza) - now);
+              const remainingDays = remainingMs / DAY_MS;
+              const progressRatio = scaduto ? 1 : Math.min(1, Math.max(0.05, remainingDays / 45));
+              const urgent = !scaduto && remainingDays <= 5;
               return (
                 <div
                   key={b.id}
                   onClick={() => onSelectBook(b.id)}
-                  className={`surface-card-interactive p-4 flex flex-col gap-4 cursor-pointer ${
+                  className={`surface-card-interactive p-4 flex flex-col gap-3.5 cursor-pointer group ${
                     scaduto ? 'ring-1 ring-[var(--danger)]/50' : ''
                   }`}
                 >
-                  <div className="flex gap-3.5 items-start">
-                    <BookCover
+                  <div className="flex gap-3.5 items-center">
+                    <BookAuraStage
                       src={b.copertina}
                       title={b.titolo}
                       author={b.autore}
-                      compact
-                      className="w-16 aspect-[2/3] rounded-xl shrink-0"
+                      className="w-20 h-28 rounded-2xl shrink-0"
+                      coverClassName="w-15 aspect-[2/3] rounded-lg"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h3 className="font-display text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                         {b.titolo}
                       </h3>
@@ -110,25 +115,43 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   </div>
 
                   <div
-                    className={`rounded-2xl px-3.5 py-2.5 flex items-center justify-between ${
+                    className={`rounded-2xl px-3.5 py-2.5 space-y-2 ${
                       scaduto
                         ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                         : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]'
                     }`}
                   >
-                    <span className="text-xs font-semibold inline-flex items-center gap-1.5">
-                      {scaduto ? (
-                        <>
-                          <AlertTriangle size={14} strokeWidth={2} />
-                          Prestito scaduto
-                        </>
-                      ) : (
-                        'Tempo rimanente'
-                      )}
-                    </span>
-                    <span className="text-sm font-extrabold tabular-nums">
-                      {tempoRimanente(b.scadenza, now)}
-                    </span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+                        {scaduto ? (
+                          <>
+                            <AlertTriangle size={14} strokeWidth={2} />
+                            Prestito scaduto
+                          </>
+                        ) : (
+                          'Tempo rimanente'
+                        )}
+                      </span>
+                      <span className="text-sm font-extrabold tabular-nums">
+                        {tempoRimanente(b.scadenza, now)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--bg-card-solid)] overflow-hidden">
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: progressRatio }}
+                        transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+                        style={{
+                          transformOrigin: 'left',
+                          backgroundColor: scaduto
+                            ? 'var(--danger)'
+                            : urgent
+                            ? 'var(--warn)'
+                            : 'var(--brand)',
+                        }}
+                        className="w-full h-full rounded-full"
+                      />
+                    </div>
                   </div>
                 </div>
               );
@@ -227,13 +250,20 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
               const reviewed = reviewedBookIds.has(b.id);
               return (
                 <div key={b.id} className="surface-card p-3.5 flex items-center gap-3.5">
-                  <BookCover
-                    src={b.copertina}
-                    title={b.titolo}
-                    author={b.autore}
-                    compact
-                    className="w-12 aspect-[2/3] rounded-lg shrink-0 cursor-pointer"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => onSelectBook(b.id)}
+                    aria-label={`Apri scheda di ${b.titolo}`}
+                    className="shrink-0 btn-press"
+                  >
+                    <BookCover
+                      src={b.copertina}
+                      title={b.titolo}
+                      author={b.autore}
+                      compact
+                      className="w-12 aspect-[2/3] rounded-lg"
+                    />
+                  </button>
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
@@ -277,13 +307,20 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
               return (
                 <div key={b.id} className="surface-card p-4 flex flex-col gap-3">
                   <div className="flex gap-3.5 items-start">
-                    <BookCover
-                      src={b.copertina}
-                      title={b.titolo}
-                      author={b.autore}
-                      compact
-                      className="w-14 aspect-[2/3] rounded-xl shrink-0 cursor-pointer"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => onSelectBook(b.id)}
+                      aria-label={`Apri scheda di ${b.titolo}`}
+                      className="shrink-0 btn-press"
+                    >
+                      <BookCover
+                        src={b.copertina}
+                        title={b.titolo}
+                        author={b.autore}
+                        compact
+                        className="w-14 aspect-[2/3] rounded-xl"
+                      />
+                    </button>
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"

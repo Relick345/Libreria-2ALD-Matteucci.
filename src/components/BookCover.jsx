@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getBookSpineTheme } from '../lib/utils';
 
 export function BookCover({
@@ -10,6 +10,11 @@ export function BookCover({
   compact = false,
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const theme = getBookSpineTheme(title);
   const hasValidImg = Boolean(src && src.trim().length > 4 && !failed);
 
@@ -26,6 +31,7 @@ export function BookCover({
           onError={() => setFailed(true)}
           className="w-full h-full object-cover"
         />
+        <span aria-hidden="true" className="book-cover-sheen" />
       </div>
     );
   }
@@ -62,6 +68,7 @@ export function BookCover({
           className="w-1.5 h-1.5 rounded-full"
         />
       </div>
+      <span aria-hidden="true" className="book-cover-sheen" />
     </div>
   );
 }
@@ -71,41 +78,65 @@ export function BookAuraStage({
   title,
   author,
   eager = false,
+  intensity = 'card',
   className = '',
   coverClassName = 'w-24 sm:w-32 aspect-[2/3] rounded-xl',
   children,
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const theme = getBookSpineTheme(title);
   const hasValidImg = Boolean(src && src.trim().length > 4 && !failed);
+  const isHero = intensity === 'hero';
 
   return (
     <div className={`book-aura-stage flex items-center justify-center ${className}`}>
       {hasValidImg ? (
-        <img
-          src={src}
-          alt=""
-          aria-hidden="true"
-          loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          onError={() => setFailed(true)}
-          className="book-aura-blur absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none select-none"
-        />
+        <>
+          <img
+            src={src}
+            alt=""
+            aria-hidden="true"
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+            onError={() => setFailed(true)}
+            className={`book-aura-blur absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${
+              isHero ? 'opacity-72' : 'opacity-65'
+            }`}
+          />
+          {/* Focused color-bleed halo directly behind the book cover */}
+          <img
+            src={src}
+            alt=""
+            aria-hidden="true"
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+            className={`book-aura-halo absolute inset-0 m-auto w-[68%] h-[78%] rounded-full object-cover pointer-events-none select-none ${
+              isHero ? 'opacity-65' : 'opacity-50'
+            }`}
+          />
+        </>
       ) : (
         <div
           aria-hidden="true"
           style={{
-            background: `radial-gradient(circle at 50% 42%, ${theme.bg}75 0%, ${theme.accent}40 48%, transparent 80%)`,
+            background: `radial-gradient(circle at 50% 42%, ${theme.bg}85 0%, ${theme.accent}48 48%, transparent 82%)`,
           }}
           className="book-aura-blur absolute inset-0 pointer-events-none"
         />
       )}
 
-      {/* Adaptive fade matching current Light/Dark surface */}
+      {/* Smooth feather melt into the card surface */}
       <div
         aria-hidden="true"
         style={{
-          backgroundImage: 'linear-gradient(to bottom, transparent 20%, var(--aura-fade) 100%)',
+          backgroundImage: isHero
+            ? 'linear-gradient(to bottom, transparent 10%, var(--aura-fade-mid) 56%, var(--bg-card-solid) 100%)'
+            : 'linear-gradient(to bottom, transparent 16%, var(--aura-fade-mid) 62%, var(--aura-fade-end) 100%)',
         }}
         className="absolute inset-0 pointer-events-none"
       />

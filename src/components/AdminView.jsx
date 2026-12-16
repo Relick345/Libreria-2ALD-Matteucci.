@@ -130,7 +130,11 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           {allarmi.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {[...allarmi].reverse().map((a, idx) => (
-                <div key={idx} className="surface-card p-4 bg-[var(--danger-soft)] space-y-1">
+                <div
+                  key={idx}
+                  style={{ backgroundColor: 'var(--danger-soft)' }}
+                  className="surface-card p-4 space-y-1"
+                >
                   <p className="text-[11px] font-bold text-[var(--danger-text)] tabular-nums">
                     {formatDateTime(a.data)}
                   </p>
@@ -146,7 +150,10 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
               ))}
             </div>
           ) : (
-            <div className="surface-card p-4 bg-[var(--ok-soft)] text-[var(--ok-text)] text-sm font-semibold flex items-center gap-2">
+            <div
+              style={{ backgroundColor: 'var(--ok-soft)' }}
+              className="surface-card p-4 text-[var(--ok-text)] text-sm font-semibold flex items-center gap-2"
+            >
               <Shield size={16} strokeWidth={1.75} />
               <span>Nessun tentativo di sabotaggio rilevato.</span>
             </div>

@@ -59,18 +59,29 @@ function AppContent() {
       />
 
       {!authReady ? (
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-3.5">
-          <img
-            src="./icons/icon-192.png"
-            alt="Libreria 2ALD"
-            className="w-14 h-14 rounded-2xl img-outline animate-pulse shadow-sm"
-          />
-          <p className="text-sm font-semibold text-[var(--ink-secondary)]">Apertura Libreria 2ALD...</p>
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-4">
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              style={{ backgroundColor: 'var(--brand-glow)' }}
+              className="absolute -inset-2 rounded-3xl blur-lg animate-pulse"
+            />
+            <img
+              src="./icons/icon-192.png"
+              alt="Libreria 2ALD"
+              className="relative w-14 h-14 rounded-2xl img-outline shadow-sm"
+            />
+          </div>
+          <p className="font-display text-sm font-semibold text-[var(--ink-secondary)]">Apertura Libreria 2ALD...</p>
         </div>
       ) : !user ? (
         <>
           <AuthScreen pwa={pwa} />
-          <InstallIOSModal open={pwa.showIOSGuide} onClose={() => pwa.setShowIOSGuide(false)} />
+          <InstallIOSModal
+            open={pwa.showGuide}
+            onClose={() => pwa.setShowGuide(false)}
+            pwa={pwa}
+          />
         </>
       ) : (
         (() => {
@@ -139,8 +150,9 @@ function AppContent() {
               />
 
               <InstallIOSModal
-                open={pwa.showIOSGuide}
-                onClose={() => pwa.setShowIOSGuide(false)}
+                open={pwa.showGuide}
+                onClose={() => pwa.setShowGuide(false)}
+                pwa={pwa}
               />
 
               <ReviewModal

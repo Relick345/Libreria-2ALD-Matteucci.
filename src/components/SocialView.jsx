@@ -113,19 +113,22 @@ export function SocialView({ onOpenReview, onReply }) {
         </div>
 
         {selectedBook && (
-          <div className="surface-card p-4 sm:p-5 flex items-center gap-4">
-            <BookCover
+          <div className="surface-card overflow-hidden flex items-center gap-4 p-3 sm:p-4 group">
+            <BookAuraStage
               src={selectedBook.copertina}
               title={selectedBook.titolo}
               author={selectedBook.autore}
-              compact
-              className="w-14 aspect-[2/3] rounded-xl shrink-0"
+              eager
+              className="w-20 h-26 rounded-2xl shrink-0"
+              coverClassName="w-14 aspect-[2/3] rounded-lg"
             />
             <div className="min-w-0">
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--ink-primary)] truncate">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                 {selectedBook.titolo}
               </h1>
-              <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">{selectedBook.autore}</p>
+              <p className="text-xs sm:text-sm font-medium text-[var(--ink-secondary)] truncate mt-0.5">
+                {selectedBook.autore}
+              </p>
             </div>
           </div>
         )}
@@ -233,7 +236,10 @@ export function SocialView({ onOpenReview, onReply }) {
               {discussedBooks.map(({ book, reviewCount, stats }) => (
                 <article
                   key={book.id}
-                  onClick={() => setSelectedBookId(book.id)}
+                  onClick={() => {
+                    setSelectedBookId(book.id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer group"
                 >
                   <BookAuraStage
