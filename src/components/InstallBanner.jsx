@@ -26,7 +26,7 @@ export function InstallBanner({ pwa }) {
   };
 
   return (
-    <div className="mb-5 surface-card px-4 py-3 flex items-center justify-between gap-3 bg-[#E8F0F6]/75">
+    <div className="mb-5 surface-card px-4 py-3 flex items-center justify-between gap-3 bg-[#EBF0FC]/80">
       <div className="flex items-center gap-3 min-w-0">
         <img
           src="./icons/icon-192.png"
@@ -34,10 +34,10 @@ export function InstallBanner({ pwa }) {
           className="w-10 h-10 rounded-xl img-outline shrink-0"
         />
         <div className="min-w-0">
-          <p className="text-sm font-bold text-[#14191F] truncate">
+          <p className="text-sm font-bold text-[#171A21] truncate">
             Installa Libreria 2ALD sul dispositivo
           </p>
-          <p className="text-xs text-[#525B66] truncate">
+          <p className="text-xs text-[#535A66] truncate">
             {pwa.isIOSSafari
               ? 'Aggiungila alla schermata Home di iPhone in 3 tocchi'
               : 'Apertura rapida a schermo intero come app nativa'}
@@ -49,7 +49,7 @@ export function InstallBanner({ pwa }) {
         <button
           type="button"
           onClick={pwa.triggerInstall}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#133B5C] hover:bg-[#0E2E49] text-white text-xs font-semibold btn-press"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B457E] hover:bg-[#213766] text-white text-xs font-semibold btn-press"
         >
           {pwa.isIOSSafari ? (
             <>

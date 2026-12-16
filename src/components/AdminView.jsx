@@ -77,7 +77,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
     <div className="space-y-10">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#14191F]">
+          <h1 className="font-serif-book text-2xl sm:text-3xl font-bold tracking-tight text-[#171A21]">
             Gestione Biblioteca
           </h1>
           <p className="text-sm text-[#525B66]">

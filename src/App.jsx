@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
-import { BookOpen } from 'lucide-react';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { ConfirmProvider } from './components/ConfirmDialog';
@@ -47,11 +47,13 @@ function AppContent() {
 
   if (!authReady) {
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F6F7F5] gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-[#133B5C] text-white flex items-center justify-center animate-pulse">
-          <BookOpen size={24} strokeWidth={1.75} />
-        </div>
-        <p className="text-sm font-semibold text-[#525B66]">Caricamento Libreria 2ALD...</p>
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#FAF7F2] gap-3.5">
+        <img
+          src="./icons/icon-192.png"
+          alt="Libreria 2ALD"
+          className="w-14 h-14 rounded-2xl img-outline animate-pulse shadow-sm"
+        />
+        <p className="text-sm font-semibold text-[#535A66]">Apertura Libreria 2ALD...</p>
       </div>
     );
   }
@@ -77,33 +79,43 @@ function AppContent() {
         onOpenProfile={() => setProfileOpen(true)}
         pwa={pwa}
       >
-        {effectiveTab === 'catalogo' && (
-          <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
-        )}
-        {effectiveTab === 'prestiti' && (
-          <PrestitiView
-            onSelectBook={(id) => setSelectedBookId(id)}
-            onOpenReview={(id) => setReviewBookId(id)}
-            onOpenEditBook={(id) => setEditBookId(id)}
-            onGoCatalog={() => handleChangeTab('catalogo')}
-          />
-        )}
-        {effectiveTab === 'recensioni' && (
-          <SocialView
-            onOpenReview={(id) => setReviewBookId(id)}
-            onReply={(target) => setReplyTarget(target)}
-          />
-        )}
-        {effectiveTab === 'proponi' && <ProponiView />}
-        {effectiveTab === 'admin' && isAdmin && (
-          <AdminView
-            onOpenEditBook={(id) => setEditBookId(id)}
-            onOpenSguardo={(uid) => setSguardoUid(uid)}
-          />
-        )}
-        {effectiveTab === 'god' && isGod && (
-          <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
-        )}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={effectiveTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+          >
+            {effectiveTab === 'catalogo' && (
+              <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
+            )}
+            {effectiveTab === 'prestiti' && (
+              <PrestitiView
+                onSelectBook={(id) => setSelectedBookId(id)}
+                onOpenReview={(id) => setReviewBookId(id)}
+                onOpenEditBook={(id) => setEditBookId(id)}
+                onGoCatalog={() => handleChangeTab('catalogo')}
+              />
+            )}
+            {effectiveTab === 'recensioni' && (
+              <SocialView
+                onOpenReview={(id) => setReviewBookId(id)}
+                onReply={(target) => setReplyTarget(target)}
+              />
+            )}
+            {effectiveTab === 'proponi' && <ProponiView />}
+            {effectiveTab === 'admin' && isAdmin && (
+              <AdminView
+                onOpenEditBook={(id) => setEditBookId(id)}
+                onOpenSguardo={(uid) => setSguardoUid(uid)}
+              />
+            )}
+            {effectiveTab === 'god' && isGod && (
+              <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </AppShell>
 
       <BookDetailSheet
@@ -154,17 +166,19 @@ function AppContent() {
 
 export default function App() {
   return (
-    <LibraryProvider>
-      <ConfirmProvider>
-        <Toaster
-          position="top-center"
-          richColors
-          toastOptions={{
-            style: { fontFamily: 'Figtree, sans-serif' },
-          }}
-        />
-        <AppContent />
-      </ConfirmProvider>
-    </LibraryProvider>
+    <MotionConfig reducedMotion="user">
+      <LibraryProvider>
+        <ConfirmProvider>
+          <Toaster
+            position="top-center"
+            richColors
+            toastOptions={{
+              style: { fontFamily: 'Figtree, sans-serif' },
+            }}
+          />
+          <AppContent />
+        </ConfirmProvider>
+      </LibraryProvider>
+    </MotionConfig>
   );
 }

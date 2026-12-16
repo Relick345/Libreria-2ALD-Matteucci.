@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   MessageSquare,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { computeBookStats, toMillis } from '../lib/utils';
-import { BookCover } from './BookCover';
+import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
 import { ReviewList } from './ReviewThread';
 import { Avatar } from './Avatar';
@@ -74,23 +75,23 @@ export function SocialView({ onOpenReview, onReply }) {
       });
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setSelectedBookId(null)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white shadow-[var(--shadow-card)] text-sm font-semibold text-[#14191F] hover:bg-[#ECEEEB] btn-press"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white shadow-[var(--shadow-card)] text-sm font-semibold text-[#171A21] btn-press"
           >
             <ArrowLeft size={16} strokeWidth={1.75} />
-            Torna alle discussioni
+            Indietro
           </button>
 
-          <div className="inline-flex p-1 rounded-xl bg-[#ECEEEB]">
+          <div className="inline-flex p-1 rounded-xl bg-[#F1ECE3]">
             <button
               type="button"
               onClick={() => setSortReviews('voti')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold btn-press ${
-                sortReviews === 'voti' ? 'bg-white text-[#14191F] shadow-xs' : 'text-[#525B66]'
+                sortReviews === 'voti' ? 'bg-white text-[#171A21] shadow-xs' : 'text-[#535A66]'
               }`}
             >
               Più votate
@@ -99,7 +100,7 @@ export function SocialView({ onOpenReview, onReply }) {
               type="button"
               onClick={() => setSortReviews('recenti')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold btn-press ${
-                sortReviews === 'recenti' ? 'bg-white text-[#14191F] shadow-xs' : 'text-[#525B66]'
+                sortReviews === 'recenti' ? 'bg-white text-[#171A21] shadow-xs' : 'text-[#535A66]'
               }`}
             >
               Più recenti
@@ -114,13 +115,13 @@ export function SocialView({ onOpenReview, onReply }) {
               title={selectedBook.titolo}
               author={selectedBook.autore}
               compact
-              className="w-14 aspect-[2/3] rounded-lg shrink-0"
+              className="w-14 aspect-[2/3] rounded-xl shrink-0"
             />
             <div className="min-w-0">
-              <h1 className="font-serif-book text-xl sm:text-2xl font-bold text-[#14191F] truncate">
+              <h1 className="font-serif-book text-xl sm:text-2xl font-bold text-[#171A21] truncate">
                 {selectedBook.titolo}
               </h1>
-              <p className="text-xs sm:text-sm text-[#525B66]">{selectedBook.autore}</p>
+              <p className="text-xs sm:text-sm text-[#535A66]">{selectedBook.autore}</p>
             </div>
           </div>
         )}
@@ -130,77 +131,81 @@ export function SocialView({ onOpenReview, onReply }) {
     );
   }
 
+  const tabs = [
+    { id: 'discussioni', label: 'Discussioni' },
+    { id: 'da_recensire', label: 'Da recensire', badge: booksToReview.length || null },
+    { id: 'classifica', label: 'Classifica', icon: Trophy },
+  ];
+
+  const topThree = leaderboard.slice(0, 3);
+  const restLeaderboard = leaderboard.slice(3);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#14191F]">
+          <h1 className="font-serif-book text-2xl sm:text-3xl font-bold tracking-tight text-[#171A21]">
             Recensioni & Social
           </h1>
-          <p className="text-sm text-[#525B66]">
-            Commenti della classe, libri da valutare e classifica lettori
+          <p className="text-sm text-[#535A66]">
+            Le opinioni della classe, i libri da valutare e i lettori più attivi
           </p>
         </div>
 
-        {/* Sub-tab segmented control */}
-        <div className="inline-flex p-1 rounded-xl bg-[#ECEEEB] self-start">
-          <button
-            type="button"
-            onClick={() => setSubTab('discussioni')}
-            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors btn-press ${
-              subTab === 'discussioni' ? 'bg-white text-[#14191F] shadow-xs' : 'text-[#525B66]'
-            }`}
-          >
-            Discussioni
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('da_recensire')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors btn-press ${
-              subTab === 'da_recensire' ? 'bg-white text-[#14191F] shadow-xs' : 'text-[#525B66]'
-            }`}
-          >
-            <span>Da recensire</span>
-            {booksToReview.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#133B5C] text-white text-[10px] font-bold tabular-nums">
-                {booksToReview.length}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('classifica')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors btn-press ${
-              subTab === 'classifica' ? 'bg-white text-[#14191F] shadow-xs' : 'text-[#525B66]'
-            }`}
-          >
-            <Trophy size={14} strokeWidth={1.75} />
-            <span>Classifica</span>
-          </button>
+        {/* Sub-tab Segmented Control with Sliding Pill */}
+        <div className="inline-flex p-1 rounded-2xl bg-[#F1ECE3] self-start">
+          {tabs.map((item) => {
+            const active = subTab === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSubTab(item.id)}
+                className={`relative z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
+                  active ? 'text-[#171A21]' : 'text-[#535A66]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="social-subtab-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    className="absolute inset-0 bg-white rounded-xl shadow-xs -z-10"
+                  />
+                )}
+                {Icon && <Icon size={14} strokeWidth={1.75} />}
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#2B457E] text-white text-[10px] font-bold tabular-nums">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Quick callout if user has pending reviews while on Discussioni */}
       {subTab === 'discussioni' && booksToReview.length > 0 && (
-        <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#E8F0F6]/70">
+        <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#EBF0FC]/75">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#133B5C] text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#2B457E] text-white flex items-center justify-center shrink-0">
               <PenSquare size={18} strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-sm font-bold text-[#14191F]">
+              <p className="text-sm font-bold text-[#171A21]">
                 Hai {booksToReview.length}{' '}
                 {booksToReview.length === 1 ? 'libro pronto da recensire' : 'libri pronti da recensire'}
               </p>
-              <p className="text-xs text-[#525B66]">
-                Condividi un voto e aiuta la classe a scegliere la prossima lettura.
+              <p className="text-xs text-[#535A66]">
+                Racconta com&apos;è stato e aiuta gli altri a scegliere.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setSubTab('da_recensire')}
-            className="px-4 py-2 rounded-xl bg-[#133B5C] text-white text-xs font-semibold shrink-0 btn-press"
+            className="px-4 py-2 rounded-xl bg-[#2B457E] text-white text-xs font-semibold shrink-0 btn-press"
           >
             Vedi libri
           </button>
@@ -211,37 +216,38 @@ export function SocialView({ onOpenReview, onReply }) {
         <>
           {discussedBooks.length === 0 ? (
             <div className="surface-card p-12 text-center">
-              <MessageCircleOff size={32} strokeWidth={1.5} className="mx-auto text-[#7C8590] mb-3" />
-              <p className="text-base font-bold text-[#14191F]">Nessuna discussione avviata</p>
-              <p className="text-sm text-[#525B66] mt-1">
+              <MessageCircleOff size={32} strokeWidth={1.5} className="mx-auto text-[#828894] mb-3" />
+              <p className="text-base font-bold text-[#171A21]">Nessuna discussione avviata</p>
+              <p className="text-sm text-[#535A66] mt-1">
                 Scrivi la prima recensione dopo aver letto o proposto un libro.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
               {discussedBooks.map(({ book, reviewCount, stats }) => (
                 <article
                   key={book.id}
                   onClick={() => setSelectedBookId(book.id)}
-                  className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer"
+                  className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer group"
                 >
-                  <div className="relative bg-[#ECEEEB]/70 pt-4 pb-3 px-4 flex justify-center">
-                    <BookCover
-                      src={book.copertina}
-                      title={book.titolo}
-                      author={book.autore}
-                      className="w-24 sm:w-28 aspect-[2/3] rounded-lg shadow-sm"
-                    />
-                    <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#14191F]/85 text-white text-[11px] font-bold tabular-nums">
+                  <BookAuraStage
+                    src={book.copertina}
+                    title={book.titolo}
+                    author={book.autore}
+                    className="pt-5 pb-4 px-3"
+                    coverClassName="w-22 sm:w-28 aspect-[2/3] rounded-xl"
+                  >
+                    <span className="absolute bottom-2.5 right-2.5 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#171A21]/85 text-white text-[10px] sm:text-[11px] font-bold tabular-nums backdrop-blur-xs">
                       <MessageSquare size={11} />
                       {reviewCount}
                     </span>
-                  </div>
-                  <div className="p-3.5 sm:p-4 flex-1 flex flex-col">
-                    <h3 className="font-serif-book font-bold text-sm sm:text-base text-[#14191F] leading-snug line-clamp-2">
+                  </BookAuraStage>
+
+                  <div className="p-3 sm:p-4 pt-2 flex-1 flex flex-col">
+                    <h3 className="font-serif-book font-bold text-sm sm:text-base text-[#171A21] leading-snug line-clamp-2">
                       {book.titolo}
                     </h3>
-                    <div className="mt-auto pt-2.5">
+                    <div className="mt-auto pt-2">
                       <StarDisplay rating={stats.average} size="sm" />
                     </div>
                   </div>
@@ -256,8 +262,8 @@ export function SocialView({ onOpenReview, onReply }) {
         <>
           {booksToReview.length === 0 ? (
             <div className="surface-card p-12 text-center">
-              <p className="text-base font-bold text-[#14191F]">Sei in pari con tutte le recensioni</p>
-              <p className="text-sm text-[#525B66] mt-1">
+              <p className="text-base font-bold text-[#171A21]">Sei in pari con tutte le recensioni</p>
+              <p className="text-sm text-[#535A66] mt-1">
                 Quando restituirai un libro o ne proporrai uno nuovo, potrai valutarlo qui.
               </p>
             </div>
@@ -270,15 +276,17 @@ export function SocialView({ onOpenReview, onReply }) {
                     title={b.titolo}
                     author={b.autore}
                     compact
-                    className="w-14 aspect-[2/3] rounded-lg shrink-0"
+                    className="w-14 aspect-[2/3] rounded-xl shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-bold text-sm text-[#14191F] truncate">{b.titolo}</h3>
-                    <p className="text-xs text-[#525B66] truncate">{b.autore}</p>
+                    <h3 className="font-serif-book font-bold text-base text-[#171A21] truncate">
+                      {b.titolo}
+                    </h3>
+                    <p className="text-xs text-[#535A66] truncate">{b.autore}</p>
                     <button
                       type="button"
                       onClick={() => onOpenReview(b.id)}
-                      className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#133B5C] text-white text-xs font-semibold btn-press"
+                      className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2B457E] text-white text-xs font-semibold btn-press"
                     >
                       <PenSquare size={13} strokeWidth={1.75} />
                       Scrivi recensione
@@ -292,62 +300,97 @@ export function SocialView({ onOpenReview, onReply }) {
       )}
 
       {subTab === 'classifica' && (
-        <div className="surface-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#ECEEEB] flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#14191F]">Lettori più attivi</h2>
-            <span className="text-xs text-[#7C8590]">2 pt per libro letto &middot; 1 pt per recensione</span>
-          </div>
-          <div className="divide-y divide-[#ECEEEB]">
-            {leaderboard.map((u, idx) => {
-              const isMe = u.id === user?.uid;
-              return (
-                <div
-                  key={u.id}
-                  className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 ${
-                    isMe ? 'bg-[#E8F0F6]/50' : ''
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
+        <div className="space-y-4">
+          {/* Warm Top 3 Podium */}
+          {topThree.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {topThree.map((u, idx) => {
+                const isMe = u.id === user?.uid;
+                const medalStyles = [
+                  'bg-[#FEF4E4] text-[#9A5509]',
+                  'bg-[#F1ECE3] text-[#171A21]',
+                  'bg-[#F6EBE3] text-[#834B24]',
+                ][idx];
+                return (
+                  <div
+                    key={u.id}
+                    className={`surface-card p-4 flex items-center gap-3.5 ${
+                      isMe ? 'ring-2 ring-[#2B457E]/35' : ''
+                    }`}
+                  >
                     <span
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-extrabold tabular-nums shrink-0 ${
-                        idx === 0
-                          ? 'bg-[#FEF5E6] text-[#9A5509]'
-                          : idx === 1
-                          ? 'bg-[#ECEEEB] text-[#14191F]'
-                          : idx === 2
-                          ? 'bg-[#F4EBE4] text-[#7D4722]'
-                          : 'text-[#7C8590]'
-                      }`}
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-extrabold tabular-nums shrink-0 ${medalStyles}`}
                     >
-                      {idx + 1}
+                      #{idx + 1}
                     </span>
-                    <Avatar src={u.avatar} name={u.nome} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-sm text-[#14191F] truncate">
-                          {u.nome}
-                          {isMe && ' (Tu)'}
-                        </span>
-                        {u.badge && (
-                          <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#FEF5E6] text-[#9A5509] text-[10px] font-bold uppercase shrink-0">
-                            <Award size={10} />
-                            {u.badge}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#7C8590] tabular-nums">
-                        {u.readCount} {u.readCount === 1 ? 'libro letto' : 'libri letti'} &middot;{' '}
-                        {u.revCount} {u.revCount === 1 ? 'recensione' : 'recensioni'}
+                    <Avatar src={u.avatar} name={u.nome} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-sm text-[#171A21] truncate">
+                        {u.nome}
+                        {isMe && ' (Tu)'}
+                      </p>
+                      <p className="text-xs text-[#535A66] tabular-nums">
+                        {u.readCount} letti &middot; {u.revCount} voti
                       </p>
                     </div>
+                    <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F2] text-[#2B457E] text-xs font-extrabold tabular-nums shrink-0">
+                      {u.score} pt
+                    </span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#F6F7F5] text-[#14191F] text-xs font-extrabold tabular-nums shrink-0">
-                    {u.score} pt
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
+
+          {restLeaderboard.length > 0 && (
+            <div className="surface-card overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[#F1ECE3] flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#171A21]">Classifica completa</h2>
+                <span className="text-xs text-[#828894]">2 pt letto &middot; 1 pt voto</span>
+              </div>
+              <div className="divide-y divide-[#F1ECE3]">
+                {restLeaderboard.map((u, i) => {
+                  const idx = i + 3;
+                  const isMe = u.id === user?.uid;
+                  return (
+                    <div
+                      key={u.id}
+                      className={`px-4 sm:px-5 py-3 flex items-center justify-between gap-3 ${
+                        isMe ? 'bg-[#EBF0FC]/50' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-7 text-center text-xs font-bold text-[#828894] tabular-nums shrink-0">
+                          {idx + 1}
+                        </span>
+                        <Avatar src={u.avatar} name={u.nome} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-sm text-[#171A21] truncate">
+                              {u.nome}
+                              {isMe && ' (Tu)'}
+                            </span>
+                            {u.badge && (
+                              <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#FEF4E4] text-[#9A5509] text-[10px] font-bold uppercase shrink-0">
+                                <Award size={10} />
+                                {u.badge}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#828894] tabular-nums">
+                            {u.readCount} letti &middot; {u.revCount} recensioni
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F2] text-[#171A21] text-xs font-extrabold tabular-nums shrink-0">
+                        {u.score} pt
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

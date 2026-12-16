@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   BookOpen,
   Backpack,
@@ -66,11 +67,13 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
   const displayName = userData.nome || user?.displayName || 'Lettore';
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#F6F7F5]">
+    <div className="relative min-h-[100dvh] flex flex-col">
+      {/* Atmospheric warm sunlit background */}
+      <div className="ambient-bg-canvas" aria-hidden="true" />
+
       {/* Sticky Translucent Header */}
       <header className="sticky top-0 z-40 chrome-translucent border-b border-black/[0.06] pt-safe">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
-          {/* Brand */}
           <button
             type="button"
             onClick={() => onChangeTab('catalogo')}
@@ -79,15 +82,15 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             <img
               src="./icons/icon-192.png"
               alt="Libreria 2ALD"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl img-outline shrink-0"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl img-outline shrink-0 shadow-xs"
             />
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#14191F]">
-              Libreria <span className="text-[#133B5C]">2ALD</span>
+            <span className="font-serif-book text-lg sm:text-xl font-bold tracking-tight text-[#171A21]">
+              Libreria <span className="text-[#2B457E]">2ALD</span>
             </span>
           </button>
 
-          {/* Desktop Navigation */}
-          <nav aria-label="Navigazione principale" className="hidden md:flex items-center gap-1">
+          {/* Desktop Navigation with Sliding Spring Pill */}
+          <nav aria-label="Navigazione principale" className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-[#F1ECE3]/80">
             {desktopTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -96,15 +99,24 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                   key={tab.id}
                   type="button"
                   onClick={() => onChangeTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors btn-press ${
+                  className={`relative z-10 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors btn-press ${
                     isActive
-                      ? tab.id === 'god'
-                        ? 'bg-[#14191F] text-white'
-                        : 'bg-[#133B5C] text-white'
-                      : 'text-[#525B66] hover:bg-[#ECEEEB] hover:text-[#14191F]'
+                      ? 'text-white'
+                      : 'text-[#535A66] hover:text-[#171A21]'
                   }`}
                 >
-                  <Icon size={16} strokeWidth={1.75} />
+                  {isActive && (
+                    <motion.span
+                      layoutId="desktop-nav-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className={`absolute inset-0 rounded-xl -z-10 shadow-sm ${
+                        tab.id === 'god'
+                          ? 'bg-[#151820]'
+                          : 'bg-gradient-to-r from-[#2B457E] to-[#3B57A8]'
+                      }`}
+                    />
+                  )}
+                  <Icon size={16} strokeWidth={1.85} />
                   <span>{tab.label}</span>
                   {tab.badge && (
                     <span
@@ -112,10 +124,10 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                         isActive
                           ? 'bg-white/20 text-white'
                           : tab.badgeTone === 'danger'
-                          ? 'bg-[#C8281D] text-white'
+                          ? 'bg-[#D63E3E] text-white'
                           : tab.badgeTone === 'warn'
-                          ? 'bg-[#FEF5E6] text-[#B4690E]'
-                          : 'bg-[#E8F0F6] text-[#133B5C]'
+                          ? 'bg-[#FEF4E4] text-[#C57811]'
+                          : 'bg-[#EBF0FC] text-[#2B457E]'
                       }`}
                     >
                       {tab.badge}
@@ -128,7 +140,6 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
-            {/* Mobile Admin / God shortcuts */}
             {isAdmin && (
               <button
                 type="button"
@@ -136,13 +147,13 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 aria-label="Pannello Admin"
                 className={`md:hidden relative w-9 h-9 rounded-xl flex items-center justify-center btn-press ${
                   activeTab === 'admin'
-                    ? 'bg-[#133B5C] text-white'
-                    : 'bg-white text-[#525B66] shadow-xs'
+                    ? 'bg-[#2B457E] text-white'
+                    : 'bg-white/90 text-[#535A66] shadow-[var(--shadow-card)]'
                 }`}
               >
                 <ShieldCheck size={17} strokeWidth={1.75} />
                 {pendingCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#C8281D] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#D63E3E] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {pendingCount}
                   </span>
                 )}
@@ -156,8 +167,8 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 aria-label="L'Olimpo"
                 className={`md:hidden w-9 h-9 rounded-xl flex items-center justify-center btn-press ${
                   activeTab === 'god'
-                    ? 'bg-[#14191F] text-white'
-                    : 'bg-white text-[#525B66] shadow-xs'
+                    ? 'bg-[#171A21] text-white'
+                    : 'bg-white/90 text-[#535A66] shadow-[var(--shadow-card)]'
                 }`}
               >
                 <Sparkles size={17} strokeWidth={1.75} />
@@ -169,7 +180,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 type="button"
                 onClick={pwa.triggerInstall}
                 title={pwa.isIOSSafari ? 'Installa su iPhone' : 'Installa app'}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E8F0F6] text-[#133B5C] hover:bg-[#D7E5F0] text-xs font-bold btn-press"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EBF0FC] text-[#2B457E] hover:bg-[#DBE4FB] text-xs font-bold btn-press"
               >
                 {pwa.isIOSSafari ? <Share size={14} strokeWidth={1.75} /> : <Download size={14} strokeWidth={1.75} />}
                 <span>Installa</span>
@@ -179,14 +190,14 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             <button
               type="button"
               onClick={onOpenProfile}
-              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white hover:bg-[#ECEEEB] shadow-[var(--shadow-card)] btn-press"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/95 hover:bg-white shadow-[var(--shadow-card)] btn-press"
             >
               <Avatar src={userData.avatar} name={displayName} size="sm" />
-              <span className="hidden lg:inline text-xs font-bold text-[#14191F] max-w-[140px] truncate">
+              <span className="hidden lg:inline text-xs font-bold text-[#171A21] max-w-[140px] truncate">
                 {displayName}
               </span>
               {userData.badge && (
-                <span className="hidden xl:inline px-1.5 py-0.5 rounded bg-[#FEF5E6] text-[#9A5509] text-[10px] font-bold uppercase">
+                <span className="hidden xl:inline px-1.5 py-0.5 rounded bg-[#FEF4E4] text-[#9A5509] text-[10px] font-bold uppercase">
                   {userData.badge}
                 </span>
               )}
@@ -197,7 +208,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               onClick={logout}
               aria-label="Esci dall'account"
               title="Esci"
-              className="w-9 h-9 sm:w-auto sm:px-3 sm:h-9 rounded-xl bg-white hover:bg-[#FDECEB] text-[#525B66] hover:text-[#C8281D] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-semibold btn-press"
+              className="w-9 h-9 sm:w-auto sm:px-3 sm:h-9 rounded-xl bg-white/95 hover:bg-[#FEECEC] text-[#535A66] hover:text-[#D63E3E] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-1.5 text-xs font-semibold btn-press"
             >
               <LogOut size={15} strokeWidth={1.75} />
               <span className="hidden sm:inline">Esci</span>
@@ -206,7 +217,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
         </div>
 
         {isOffline && (
-          <div className="bg-[#FEF5E6] text-[#8F5008] border-t border-[#F4DFB8] px-4 py-1.5 text-xs font-semibold flex items-center justify-center gap-2">
+          <div className="bg-[#FEF4E4] text-[#8F5008] border-t border-[#F4DFB8] px-4 py-1.5 text-xs font-semibold flex items-center justify-center gap-2">
             <WifiOff size={14} strokeWidth={1.75} />
             <span>Connessione assente: stai visualizzando i dati in cache</span>
           </div>
@@ -214,17 +225,17 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-12">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-7 pb-28 md:pb-12">
         <InstallBanner pwa={pwa} />
         {children}
       </main>
 
-      {/* Mobile Native Bottom Tab Bar */}
+      {/* Mobile Native Floating Glass Dock */}
       <nav
         aria-label="Menu mobile"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 chrome-translucent border-t border-black/[0.08] pb-safe"
+        className="md:hidden fixed inset-x-3.5 bottom-[max(0.7rem,env(safe-area-inset-bottom,0px))] z-40 max-w-md mx-auto mobile-floating-dock rounded-[26px] p-1.5"
       >
-        <div className="grid grid-cols-4 h-15 px-1">
+        <div className="grid grid-cols-4 gap-1">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -233,25 +244,38 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors btn-press ${
-                  isActive ? 'text-[#133B5C]' : 'text-[#525B66]'
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[20px] transition-colors btn-press ${
+                  isActive ? 'text-white' : 'text-[#535A66]'
                 }`}
               >
-                <div className="relative">
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-tab-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    className="absolute inset-0 rounded-[20px] bg-gradient-to-r from-[#2B457E] to-[#3B57A8] shadow-sm -z-10"
+                  />
+                )}
+                <motion.div
+                  animate={isActive ? { scale: 1.08 } : { scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 28 }}
+                  className="relative"
+                >
                   <Icon size={20} strokeWidth={isActive ? 2.1 : 1.75} />
                   {tab.badge && (
                     <span
                       className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
-                        tab.badgeTone === 'danger'
-                          ? 'bg-[#C8281D] text-white'
-                          : 'bg-[#133B5C] text-white'
+                        isActive
+                          ? 'bg-white text-[#2B457E]'
+                          : tab.badgeTone === 'danger'
+                          ? 'bg-[#D63E3E] text-white'
+                          : 'bg-[#2B457E] text-white'
                       }`}
                     >
                       {tab.badge}
                     </span>
                   )}
-                </div>
-                <span className={`text-[11px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
+                </motion.div>
+                <span className={`text-[10.5px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>
                   {tab.mobileLabel || tab.label}
                 </span>
               </button>

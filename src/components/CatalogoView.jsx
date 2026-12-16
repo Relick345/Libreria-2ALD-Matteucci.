@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Search,
   X,
-  Bookmark,
+  Heart,
   ArrowUpDown,
   AlertTriangle,
   Clock,
   Check,
   BookX,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
@@ -17,7 +19,7 @@ import {
   resolveUser,
   tempoRimanente,
 } from '../lib/utils';
-import { BookCover } from './BookCover';
+import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
 
 export function CatalogoView({ onSelectBook }) {
@@ -27,6 +29,7 @@ export function CatalogoView({ onSelectBook }) {
     requests,
     usersMap,
     user,
+    userData,
     now,
     wishlist,
     toggleWishlist,
@@ -74,6 +77,19 @@ export function CatalogoView({ onSelectBook }) {
     return { total: books.length, available, loaned, expired, saved };
   }, [books, now, wishlist]);
 
+  const featuredBooks = useMemo(() => {
+    if (books.length < 3) return [];
+    return [...books]
+      .sort((a, b) => {
+        const sa = statsMap.get(a.id) || { average: 0, count: 0 };
+        const sb = statsMap.get(b.id) || { average: 0, count: 0 };
+        if (sb.average !== sa.average) return sb.average - sa.average;
+        if (sb.count !== sa.count) return sb.count - sa.count;
+        return (a.stato === 'disponibile' ? 0 : 1) - (b.stato === 'disponibile' ? 0 : 1);
+      })
+      .slice(0, 6);
+  }, [books, statsMap]);
+
   const filteredBooks = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     const list = books.filter((b) => {
@@ -110,14 +126,17 @@ export function CatalogoView({ onSelectBook }) {
   if (books.length === 0) {
     return (
       <div className="surface-card p-12 text-center">
-        <BookX size={36} strokeWidth={1.5} className="mx-auto text-[#7C8590] mb-3" />
-        <h2 className="text-lg font-bold text-[#14191F]">Il catalogo è vuoto</h2>
-        <p className="text-sm text-[#525B66] mt-1">
+        <BookX size={36} strokeWidth={1.5} className="mx-auto text-[#828894] mb-3" />
+        <h2 className="font-serif-book text-xl font-bold text-[#171A21]">Il catalogo è vuoto</h2>
+        <p className="text-sm text-[#535A66] mt-1">
           Proponi il primo libro dalla sezione Proponi per iniziare la raccolta della classe.
         </p>
       </div>
     );
   }
+
+  const firstName = (userData.nome || user?.displayName || 'Lettore').split(' ')[0];
+  const showFeatured = !searchQuery.trim() && filterStato === 'tutti' && featuredBooks.length >= 3;
 
   const filterChips = [
     { id: 'tutti', label: 'Tutti', count: counts.total },
@@ -128,42 +147,95 @@ export function CatalogoView({ onSelectBook }) {
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Header & Controls */}
-      <div className="flex flex-col gap-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#14191F]">
-              Catalogo
-            </h1>
-            <p className="text-sm text-[#525B66] tabular-nums">
-              {counts.total} libri in archivio &middot; {counts.available} disponibili ora
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Warm Greeting Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="font-serif-book text-2xl sm:text-3xl font-bold tracking-tight text-[#171A21]">
+            Ciao, {firstName}
+          </h1>
+          <p className="text-sm text-[#535A66] mt-0.5 tabular-nums">
+            {counts.available} {counts.available === 1 ? 'libro pronto' : 'libri pronti'} da prendere in prestito su {counts.total}
+          </p>
         </div>
+      </div>
 
-        {/* Search + Sort Bar */}
+      {/* Horizontal Swipe Carousel: In Evidenza */}
+      {showFeatured && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm sm:text-base font-bold text-[#171A21] inline-flex items-center gap-1.5">
+              <Sparkles size={15} strokeWidth={1.9} className="text-[#C57811]" />
+              <span>Scelti dalla classe</span>
+            </h2>
+            <span className="text-[11px] font-medium text-[#828894] sm:hidden">Scorri →</span>
+          </div>
+
+          <div className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-2 -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+            {featuredBooks.map((b) => {
+              const stats = statsMap.get(b.id) || { average: 0, count: 0 };
+              return (
+                <div
+                  key={b.id}
+                  onClick={() => onSelectBook(b.id)}
+                  className="snap-start shrink-0 w-[265px] sm:w-[290px] surface-card-interactive overflow-hidden flex items-center gap-3.5 p-3 cursor-pointer group"
+                >
+                  <BookAuraStage
+                    src={b.copertina}
+                    title={b.titolo}
+                    author={b.autore}
+                    eager
+                    className="w-20 h-28 rounded-2xl shrink-0"
+                    coverClassName="w-16 aspect-[2/3] rounded-lg"
+                  />
+                  <div className="min-w-0 flex-1 py-0.5">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold mb-1.5 ${
+                        b.stato === 'disponibile'
+                          ? 'bg-[#E6F6EF] text-[#148660]'
+                          : 'bg-[#FEF4E4] text-[#C57811]'
+                      }`}
+                    >
+                      {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
+                    </span>
+                    <h3 className="font-serif-book text-sm sm:text-base font-bold text-[#171A21] leading-snug line-clamp-2">
+                      {b.titolo}
+                    </h3>
+                    <p className="text-xs text-[#535A66] truncate mt-0.5">{b.autore}</p>
+                    <div className="mt-2">
+                      <StarDisplay rating={stats.average} count={stats.count} size="sm" />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Search + Sort + Filter Bar */}
+      <div className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search
               size={17}
               strokeWidth={1.75}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C8590] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#828894] pointer-events-none"
             />
             <input
               ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca per titolo o autore... (premi /)"
-              className="w-full rounded-xl bg-white shadow-[var(--shadow-card)] pl-10 pr-10 py-2.5 text-base font-medium text-[#14191F] placeholder:text-[#7C8590] focus:outline-2 focus:outline-[#133B5C]"
+              placeholder="Cerca titolo o autore..."
+              className="w-full rounded-2xl bg-white/95 shadow-[var(--shadow-card)] pl-10 pr-10 py-2.5 text-base font-medium text-[#171A21] placeholder:text-[#828894] focus:outline-2 focus:outline-[#2B457E]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Cancella ricerca"
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#525B66] hover:bg-[#ECEEEB]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center text-[#535A66] hover:bg-[#F1ECE3]"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
@@ -174,13 +246,13 @@ export function CatalogoView({ onSelectBook }) {
             <ArrowUpDown
               size={15}
               strokeWidth={1.75}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#525B66] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#535A66] pointer-events-none"
             />
             <select
               aria-label="Ordina catalogo"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="w-full sm:w-48 appearance-none rounded-xl bg-white shadow-[var(--shadow-card)] pl-9 pr-8 py-2.5 text-sm font-semibold text-[#14191F] focus:outline-2 focus:outline-[#133B5C]"
+              className="w-full sm:w-48 appearance-none rounded-2xl bg-white/95 shadow-[var(--shadow-card)] pl-9 pr-8 py-2.5 text-sm font-semibold text-[#171A21] focus:outline-2 focus:outline-[#2B457E]"
             >
               <option value="titolo">Ordine alfabetico</option>
               <option value="voto">Valutazione più alta</option>
@@ -190,8 +262,8 @@ export function CatalogoView({ onSelectBook }) {
           </div>
         </div>
 
-        {/* Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+        {/* Filter Chips with Sliding Spring Pill */}
+        <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
           {filterChips.map((chip) => {
             const active = filterStato === chip.id;
             return (
@@ -199,21 +271,30 @@ export function CatalogoView({ onSelectBook }) {
                 key={chip.id}
                 type="button"
                 onClick={() => setFilterStato(chip.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition-colors btn-press ${
+                className={`relative z-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold shrink-0 transition-colors btn-press ${
                   active
-                    ? chip.danger
-                      ? 'bg-[#C8281D] text-white'
-                      : 'bg-[#133B5C] text-white'
+                    ? 'text-white'
                     : chip.danger
-                    ? 'bg-[#FDECEB] text-[#C8281D] hover:bg-[#FAD6D3]'
-                    : 'bg-white text-[#525B66] shadow-[var(--shadow-card)] hover:bg-[#ECEEEB]'
+                    ? 'bg-[#FEECEC] text-[#D63E3E]'
+                    : 'bg-white/85 text-[#535A66] shadow-[var(--shadow-card)] hover:text-[#171A21]'
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId="catalog-filter-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    className={`absolute inset-0 rounded-full -z-10 shadow-xs ${
+                      chip.danger
+                        ? 'bg-[#D63E3E]'
+                        : 'bg-gradient-to-r from-[#2B457E] to-[#3B57A8]'
+                    }`}
+                  />
+                )}
                 {chip.danger && <AlertTriangle size={13} strokeWidth={2} />}
                 <span>{chip.label}</span>
                 <span
                   className={`tabular-nums text-[11px] px-1.5 py-0.5 rounded-full ${
-                    active ? 'bg-white/20 text-white' : 'bg-[#ECEEEB] text-[#525B66]'
+                    active ? 'bg-white/20 text-white' : 'bg-[#F1ECE3] text-[#535A66]'
                   }`}
                 >
                   {chip.count}
@@ -224,11 +305,11 @@ export function CatalogoView({ onSelectBook }) {
         </div>
       </div>
 
-      {/* Grid */}
+      {/* Books Grid: 2 Columns on Phone for Rich Visual Shelf Feel */}
       {filteredBooks.length === 0 ? (
         <div className="surface-card p-10 text-center">
-          <p className="text-base font-bold text-[#14191F]">Nessun libro trovato</p>
-          <p className="text-sm text-[#525B66] mt-1">
+          <p className="text-base font-bold text-[#171A21]">Nessun libro trovato</p>
+          <p className="text-sm text-[#535A66] mt-1">
             Prova a cambiare i filtri o la parola cercata.
           </p>
           <button
@@ -237,13 +318,13 @@ export function CatalogoView({ onSelectBook }) {
               setSearchQuery('');
               setFilterStato('tutti');
             }}
-            className="mt-4 px-4 py-2 rounded-xl bg-[#ECEEEB] text-[#14191F] text-xs font-semibold btn-press"
+            className="mt-4 px-4 py-2 rounded-xl bg-[#F1ECE3] text-[#171A21] text-xs font-semibold btn-press"
           >
             Ripristina filtri
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
           {filteredBooks.map((b, idx) => {
             const stats = statsMap.get(b.id) || { average: 0, count: 0 };
             const borrower =
@@ -259,86 +340,94 @@ export function CatalogoView({ onSelectBook }) {
                 r.stato === 'in_attesa'
             );
             const isSaved = wishlist.includes(b.id);
+            const enterDelay = idx < 8 ? Math.min(idx * 0.035, 0.24) : 0;
 
             return (
-              <article
+              <motion.article
                 key={b.id}
+                initial={idx < 8 ? { opacity: 0, y: 12 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, delay: enterDelay, ease: [0.23, 1, 0.32, 1] }}
                 onClick={() => onSelectBook(b.id)}
-                className={`surface-card-interactive flex flex-col overflow-hidden cursor-pointer ${
-                  scaduto ? 'ring-1 ring-[#C8281D]/40' : ''
+                className={`surface-card-interactive flex flex-col overflow-hidden cursor-pointer group ${
+                  scaduto ? 'ring-1 ring-[#D63E3E]/45' : ''
                 }`}
               >
-                {/* Cover Area */}
-                <div className="relative bg-[#ECEEEB]/70 px-5 pt-5 pb-4 flex items-center justify-center">
-                  <button
+                {/* Blurred Cover Aura Stage */}
+                <BookAuraStage
+                  src={b.copertina}
+                  title={b.titolo}
+                  author={b.autore}
+                  eager={idx < 4}
+                  className="pt-7 pb-4 px-3 sm:pt-8 sm:pb-5 sm:px-5"
+                  coverClassName="w-24 sm:w-32 aspect-[2/3] rounded-xl"
+                >
+                  {/* Wishlist Heart */}
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.84 }}
                     aria-label={isSaved ? 'Rimuovi da Da leggere' : 'Salva in Da leggere'}
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleWishlist(b.id);
                     }}
-                    className={`absolute top-3 left-3 z-10 w-9 h-9 rounded-xl flex items-center justify-center transition-colors btn-press ${
+                    className={`absolute top-2.5 left-2.5 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shadow-xs ${
                       isSaved
-                        ? 'bg-[#133B5C] text-white shadow-xs'
-                        : 'bg-white/90 text-[#525B66] hover:text-[#14191F] shadow-xs'
+                        ? 'bg-[#DF4848] text-white'
+                        : 'bg-white/90 backdrop-blur-xs text-[#535A66] hover:text-[#DF4848]'
                     }`}
                   >
-                    <Bookmark size={16} strokeWidth={1.75} className={isSaved ? 'fill-current' : ''} />
-                  </button>
+                    <Heart size={14} strokeWidth={2} className={isSaved ? 'fill-current' : ''} />
+                  </motion.button>
 
                   {/* Status Pill */}
-                  <div className="absolute top-3 right-3 z-10">
+                  <div className="absolute top-2.5 right-2.5 z-20">
                     {b.stato === 'disponibile' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E7F5EF] text-[#157A57] text-[11px] font-bold shadow-xs">
-                        <Check size={11} strokeWidth={2.3} />
-                        Disponibile
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#E6F6EF]/95 text-[#148660] text-[10px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
+                        <Check size={10} strokeWidth={2.5} />
+                        <span className="hidden sm:inline">Disponibile</span>
+                        <span className="sm:hidden">Libero</span>
                       </span>
                     ) : scaduto ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#C8281D] text-white text-[11px] font-bold shadow-xs">
-                        <AlertTriangle size={11} strokeWidth={2.2} />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#D63E3E] text-white text-[10px] sm:text-[11px] font-bold shadow-xs">
+                        <AlertTriangle size={10} strokeWidth={2.3} />
                         Scaduto
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF5E6] text-[#B4690E] text-[11px] font-bold shadow-xs">
-                        <Clock size={11} strokeWidth={2} />
-                        In prestito
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#FEF4E4]/95 text-[#C57811] text-[10px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
+                        <Clock size={10} strokeWidth={2.1} />
+                        <span className="hidden sm:inline">In prestito</span>
+                        <span className="sm:hidden">Prestato</span>
                       </span>
                     )}
                   </div>
+                </BookAuraStage>
 
-                  <BookCover
-                    src={b.copertina}
-                    title={b.titolo}
-                    author={b.autore}
-                    eager={idx < 4}
-                    className="w-32 sm:w-36 aspect-[2/3] rounded-lg shadow-md"
-                  />
-                </div>
-
-                {/* Body */}
-                <div className="p-4 sm:p-5 flex flex-col flex-1">
-                  <h2 className="font-serif-book text-lg font-bold text-[#14191F] leading-snug line-clamp-2">
+                {/* Card Body */}
+                <div className="p-3 sm:p-5 pt-2 sm:pt-3 flex flex-col flex-1">
+                  <h2 className="font-serif-book text-sm sm:text-lg font-bold text-[#171A21] leading-snug line-clamp-2">
                     {b.titolo}
                   </h2>
-                  <p className="mt-1 text-xs sm:text-sm font-medium text-[#525B66] truncate">
+                  <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs font-medium text-[#535A66] truncate">
                     {b.autore}
                     {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
                   </p>
 
-                  <div className="mt-2.5">
+                  <div className="mt-1.5 sm:mt-2.5">
                     <StarDisplay rating={stats.average} count={stats.count} size="sm" />
                   </div>
 
                   {b.trama && (
-                    <p className="mt-2.5 text-xs text-[#7C8590] line-clamp-2 leading-relaxed text-pretty">
+                    <p className="hidden sm:line-clamp-2 mt-2.5 text-xs text-[#828894] leading-relaxed text-pretty">
                       {b.trama}
                     </p>
                   )}
 
-                  <div className="mt-auto pt-4">
+                  <div className="mt-auto pt-3 sm:pt-4">
                     {b.stato === 'disponibile' ? (
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.96 }}
                         disabled={giaRichiesto || requestingId === b.id}
                         onClick={async (e) => {
                           e.stopPropagation();
@@ -351,27 +440,30 @@ export function CatalogoView({ onSelectBook }) {
                             setRequestingId(null);
                           }
                         }}
-                        className={`w-full py-2.5 px-3 rounded-xl text-sm font-semibold btn-press ${
+                        className={`w-full py-2 sm:py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
                           giaRichiesto
-                            ? 'bg-[#ECEEEB] text-[#7C8590] cursor-not-allowed'
-                            : 'bg-[#133B5C] hover:bg-[#0E2E49] text-white'
+                            ? 'bg-[#F1ECE3] text-[#828894] cursor-not-allowed'
+                            : 'bg-[#2B457E] hover:bg-[#213766] text-white shadow-xs'
                         }`}
                       >
-                        {giaRichiesto
-                          ? 'Richiesta in attesa'
-                          : requestingId === b.id
-                          ? 'Invio...'
-                          : 'Richiedi prestito'}
-                      </button>
+                        {giaRichiesto ? (
+                          'In attesa'
+                        ) : requestingId === b.id ? (
+                          'Invio...'
+                        ) : (
+                          <>
+                            <span className="sm:hidden">Richiedi</span>
+                            <span className="hidden sm:inline">Richiedi prestito</span>
+                          </>
+                        )}
+                      </motion.button>
                     ) : (
                       <div
-                        className={`rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs ${
-                          scaduto ? 'bg-[#FDECEB] text-[#C8281D]' : 'bg-[#F6F7F5] text-[#525B66]'
+                        className={`rounded-xl px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-[11px] sm:text-xs ${
+                          scaduto ? 'bg-[#FEECEC] text-[#D63E3E]' : 'bg-[#F1ECE3]/80 text-[#535A66]'
                         }`}
                       >
-                        <span className="font-semibold truncate">
-                          {borrower?.nome || 'In lettura'}
-                        </span>
+                        <span className="font-semibold truncate">{borrower?.nome || 'In lettura'}</span>
                         <span className="font-extrabold tabular-nums shrink-0">
                           {tempoRimanente(b.scadenza, now)}
                         </span>
@@ -379,7 +471,7 @@ export function CatalogoView({ onSelectBook }) {
                     )}
                   </div>
                 </div>
-              </article>
+              </motion.article>
             );
           })}
         </div>
