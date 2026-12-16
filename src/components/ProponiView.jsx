@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Search, Sparkles, Upload, Check, AlertCircle } from 'lucide-react';
+import { Search, Sparkles, Upload, Check, AlertCircle, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { searchOpenLibrary } from '../lib/utils';
+import { fetchItalianSynopsis, searchItalianBooks } from '../lib/utils';
 import { BookAuraStage, BookCover } from './BookCover';
 
 export function ProponiView() {
   const { inviaProposta } = useLibrary();
 
-  const [olQuery, setOlQuery] = useState('');
-  const [olResults, setOlResults] = useState([]);
-  const [olLoading, setOlLoading] = useState(false);
-  const [olError, setOlError] = useState('');
+  const [queryText, setQueryText] = useState('');
+  const [results, setResults] = useState([]);
+  const [loadingSearch, setLoadingSearch] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   const [titolo, setTitolo] = useState('');
   const [autore, setAutore] = useState('');
@@ -21,38 +21,39 @@ export function ProponiView() {
   const [urlCopertina, setUrlCopertina] = useState('');
   const [file, setFile] = useState(null);
   const [filePreview, setFilePreview] = useState('');
+  const [fetchingTrama, setFetchingTrama] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const q = olQuery.trim();
+    const q = queryText.trim();
     if (q.length < 3) {
-      setOlResults([]);
-      setOlError('');
+      setResults([]);
+      setSearchError('');
       return;
     }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setOlLoading(true);
-      setOlError('');
+      setLoadingSearch(true);
+      setSearchError('');
       try {
-        const res = await searchOpenLibrary(q, controller.signal);
-        setOlResults(res);
+        const res = await searchItalianBooks(q, controller.signal);
+        setResults(res);
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setOlError('Ricerca automatica non disponibile al momento.');
+          setSearchError('Ricerca automatica temporaneamente non disponibile.');
         }
       } finally {
-        setOlLoading(false);
+        setLoadingSearch(false);
       }
-    }, 450);
+    }, 420);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [olQuery]);
+  }, [queryText]);
 
-  const applySuggestion = (item) => {
+  const applySuggestion = async (item) => {
     setTitolo(item.title);
     setAutore(item.author);
     setAnno(item.year);
@@ -61,9 +62,47 @@ export function ProponiView() {
       setFile(null);
       setFilePreview('');
     }
-    setOlResults([]);
-    setOlQuery('');
-    toast.success(`Compilato "${item.title}"`);
+    setResults([]);
+    setQueryText('');
+
+    if (item.synopsis) {
+      setTrama(item.synopsis);
+      toast.success(`Compilato "${item.title}" con copertina e trama`);
+    } else {
+      toast.success(`Compilato "${item.title}". Cerco la trama...`);
+      try {
+        const extra = await fetchItalianSynopsis(item.title, item.author);
+        if (extra?.synopsis) {
+          setTrama(extra.synopsis);
+          toast.success('Trama trovata e inserita');
+        }
+      } catch {
+        // ignore optional lookup error
+      }
+    }
+  };
+
+  const handleAutoTrama = async () => {
+    if (!titolo.trim()) {
+      toast.error('Inserisci prima il titolo del libro.');
+      return;
+    }
+    setFetchingTrama(true);
+    try {
+      const info = await fetchItalianSynopsis(titolo, autore);
+      if (info?.synopsis) {
+        setTrama(info.synopsis);
+        if (!anno && info.year) setAnno(info.year);
+        if (!urlCopertina && !file && info.coverUrl) setUrlCopertina(info.coverUrl);
+        toast.success('Trama creata e compilata automaticamente!');
+      } else {
+        toast.info('Non ho trovato una trama italiana per questo titolo. Puoi scriverla tu.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Errore durante la ricerca della trama.');
+    } finally {
+      setFetchingTrama(false);
+    }
   };
 
   const handleFileChange = (e) => {
@@ -106,89 +145,106 @@ export function ProponiView() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="font-serif-book text-2xl sm:text-3xl font-bold tracking-tight text-[#171A21]">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
           Proponi un Libro
         </h1>
-        <p className="text-sm text-[#535A66]">
-          Cerca titolo o ISBN per compilare in automatico, oppure inserisci i dettagli manualmente
+        <p className="text-sm text-[var(--ink-secondary)]">
+          Cerca il titolo italiano: compiliamo noi copertina, autore, anno e trama in automatico
         </p>
       </div>
 
-      {/* Auto-Lookup OpenLibrary */}
+      {/* Smart Italian Book Lookup */}
       <div className="surface-card p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#171A21]">
-          <Sparkles size={16} strokeWidth={1.75} className="text-[#C57811]" />
-          <span>Compilazione rapida da catalogo internazionale</span>
+        <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+          <Sparkles size={16} strokeWidth={1.8} className="text-[var(--brand-soft-text)]" />
+          <span>Ricerca intelligente (edizioni italiane + trama automatica)</span>
         </div>
 
         <div className="relative">
           <Search
             size={16}
             strokeWidth={1.75}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#828894]"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"
           />
           <input
             type="search"
-            value={olQuery}
-            onChange={(e) => setOlQuery(e.target.value)}
-            placeholder="Scrivi titolo, autore o ISBN (min. 3 caratteri)..."
-            className="w-full rounded-xl border border-[#DDD6C8] bg-[#FAF7F2] pl-10 pr-4 py-2.5 text-base font-medium text-[#171A21] focus:bg-white focus:border-[#2B457E] outline-none"
+            value={queryText}
+            onChange={(e) => setQueryText(e.target.value)}
+            placeholder="Es. La zona morta, La canzone di Achille, Il barone rampante..."
+            className="w-full rounded-2xl field-input pl-10 pr-4 py-2.5 text-base font-medium"
           />
         </div>
 
-        {olLoading && (
-          <p className="text-xs font-medium text-[#535A66]">Ricerca in corso...</p>
+        {loadingSearch && (
+          <p className="text-xs font-medium text-[var(--ink-secondary)]">Ricerca edizioni italiane in corso...</p>
         )}
-        {olError && (
-          <p className="text-xs font-medium text-[#D63E3E] inline-flex items-center gap-1.5">
+        {searchError && (
+          <p className="text-xs font-medium text-[var(--danger-text)] inline-flex items-center gap-1.5">
             <AlertCircle size={13} />
-            {olError}
+            {searchError}
           </p>
         )}
-        {olResults.length > 0 && (
+        {!loadingSearch && queryText.trim().length >= 3 && results.length === 0 && !searchError && (
+          <p className="text-xs text-[var(--ink-muted)]">
+            Nessun risultato trovato. Puoi comunque compilare titolo e autore qui sotto e cliccare su &quot;Compila trama&quot;.
+          </p>
+        )}
+        {results.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            {olResults.map((item) => (
+            {results.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => applySuggestion(item)}
-                className="flex items-center gap-3 p-2.5 rounded-xl bg-[#FAF7F2] hover:bg-[#EBF0FC] text-left transition-colors btn-press"
+                className="flex items-center gap-3 p-2.5 rounded-2xl bg-[var(--bg-subtle)] hover:bg-[var(--brand-soft)] text-left transition-colors btn-press"
               >
                 <BookCover
                   src={item.coverUrl}
                   title={item.title}
                   author={item.author}
                   compact
-                  className="w-10 aspect-[2/3] rounded shrink-0"
+                  className="w-11 aspect-[2/3] rounded-lg shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#171A21] truncate">{item.title}</p>
-                  <p className="text-[11px] text-[#535A66] truncate">
+                  <p className="text-xs font-bold text-[var(--ink-primary)] line-clamp-2 leading-snug">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-secondary)] truncate mt-0.5">
                     {item.author || 'Autore sconosciuto'}
                     {item.year ? ` · ${item.year}` : ''}
                   </p>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    {item.synopsis && (
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok-text)] text-[9px] font-bold">
+                        Trama pronta
+                      </span>
+                    )}
+                    {item.genre && (
+                      <span className="text-[10px] text-[var(--ink-muted)] truncate">{item.genre}</span>
+                    )}
+                  </div>
                 </div>
-                <Check size={15} className="text-[#2B457E] shrink-0" />
+                <Check size={15} className="text-[var(--brand-soft-text)] shrink-0" />
               </button>
             ))}
           </div>
         )}
       </div>
 
-      {/* Main Form with Live Blurred Cover Aura Preview */}
+      {/* Main Form */}
       <form onSubmit={handleSubmit} className="surface-card p-5 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
           <BookAuraStage
             src={coverPreview}
             title={titolo || 'Anteprima'}
             author={autore}
-            className="w-40 py-4 px-4 rounded-2xl bg-[#F1ECE3] shrink-0"
+            className="w-40 py-4 px-4 rounded-2xl bg-[var(--bg-subtle)] shrink-0"
             coverClassName="w-24 aspect-[2/3] rounded-xl"
           />
 
           <div className="flex-1 w-full space-y-4">
             <div>
-              <label htmlFor="prop-titolo" className="block text-xs font-semibold text-[#535A66] mb-1.5">
+              <label htmlFor="prop-titolo" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
                 Titolo *
               </label>
               <input
@@ -197,14 +253,14 @@ export function ProponiView() {
                 value={titolo}
                 onChange={(e) => setTitolo(e.target.value)}
                 required
-                placeholder="Es. Il Barone Rampante"
-                className="w-full rounded-xl border border-[#DDD6C8] bg-[#FAF7F2] px-3.5 py-2.5 text-base font-medium focus:bg-white focus:border-[#2B457E] outline-none"
+                placeholder="Es. La zona morta"
+                className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label htmlFor="prop-autore" className="block text-xs font-semibold text-[#535A66] mb-1.5">
+                <label htmlFor="prop-autore" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
                   Autore *
                 </label>
                 <input
@@ -213,12 +269,12 @@ export function ProponiView() {
                   value={autore}
                   onChange={(e) => setAutore(e.target.value)}
                   required
-                  placeholder="Es. Italo Calvino"
-                  className="w-full rounded-xl border border-[#DDD6C8] bg-[#FAF7F2] px-3.5 py-2.5 text-base font-medium focus:bg-white focus:border-[#2B457E] outline-none"
+                  placeholder="Es. Stephen King"
+                  className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium"
                 />
               </div>
               <div>
-                <label htmlFor="prop-anno" className="block text-xs font-semibold text-[#535A66] mb-1.5">
+                <label htmlFor="prop-anno" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
                   Anno
                 </label>
                 <input
@@ -226,8 +282,8 @@ export function ProponiView() {
                   type="number"
                   value={anno}
                   onChange={(e) => setAnno(e.target.value)}
-                  placeholder="1957"
-                  className="w-full rounded-xl border border-[#DDD6C8] bg-[#FAF7F2] px-3.5 py-2.5 text-base font-medium focus:bg-white focus:border-[#2B457E] outline-none tabular-nums"
+                  placeholder="1979"
+                  className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base font-medium tabular-nums"
                 />
               </div>
             </div>
@@ -235,21 +291,32 @@ export function ProponiView() {
         </div>
 
         <div>
-          <label htmlFor="prop-trama" className="block text-xs font-semibold text-[#535A66] mb-1.5">
-            Trama (opzionale)
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <label htmlFor="prop-trama" className="text-xs font-semibold text-[var(--ink-secondary)]">
+              Trama (opzionale)
+            </label>
+            <button
+              type="button"
+              disabled={fetchingTrama}
+              onClick={handleAutoTrama}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-xs font-bold btn-press disabled:opacity-60"
+            >
+              <Wand2 size={13} strokeWidth={1.85} />
+              <span>{fetchingTrama ? 'Creazione trama...' : 'Compila trama automaticamente'}</span>
+            </button>
+          </div>
           <textarea
             id="prop-trama"
-            rows={3}
+            rows={4}
             value={trama}
             onChange={(e) => setTrama(e.target.value)}
-            placeholder="Breve sinossi o motivo per cui lo consigli alla classe..."
-            className="w-full rounded-xl border border-[#DDD6C8] bg-[#FAF7F2] px-3.5 py-2.5 text-base focus:bg-white focus:border-[#2B457E] outline-none"
+            placeholder="Scrivi una breve trama oppure usa il pulsante qui sopra per generarla in automatico..."
+            className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base"
           />
         </div>
 
-        <div className="rounded-2xl bg-[#FAF7F2] p-4 space-y-3">
-          <p className="text-xs font-semibold text-[#535A66] inline-flex items-center gap-1.5">
+        <div className="rounded-2xl bg-[var(--bg-subtle)] p-4 space-y-3">
+          <p className="text-xs font-semibold text-[var(--ink-secondary)] inline-flex items-center gap-1.5">
             <Upload size={14} strokeWidth={1.75} />
             Copertina (foto dalla galleria o URL)
           </p>
@@ -257,7 +324,7 @@ export function ProponiView() {
             type="file"
             accept="image/*"
             onChange={handleFileChange}
-            className="block w-full text-xs text-[#535A66]"
+            className="block w-full text-xs text-[var(--ink-secondary)]"
           />
           <input
             type="url"
@@ -270,7 +337,7 @@ export function ProponiView() {
               }
             }}
             placeholder="Oppure incolla URL immagine copertina..."
-            className="w-full rounded-xl border border-[#DDD6C8] bg-white px-3.5 py-2 text-sm focus:border-[#2B457E] outline-none"
+            className="w-full rounded-xl field-input px-3.5 py-2 text-sm"
           />
         </div>
 
@@ -278,7 +345,7 @@ export function ProponiView() {
           type="submit"
           disabled={submitting}
           whileTap={{ scale: 0.98 }}
-          className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#2B457E] to-[#3B57A8] hover:from-[#213766] hover:to-[#2F478E] disabled:opacity-60 text-white font-semibold text-sm sm:text-base shadow-md shadow-[#2B457E]/20"
+          className="w-full py-3 rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
         >
           {submitting ? 'Invio proposta...' : 'Invia proposta agli admin'}
         </motion.button>

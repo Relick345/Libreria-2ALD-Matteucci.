@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
+import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { ChaosEngine } from './components/ChaosEngine';
@@ -23,6 +24,7 @@ import { RadarModal, SguardoDivinoModal } from './components/modals/GodModals';
 
 function AppContent() {
   const { authReady, user, isAdmin, isGod, touchActive } = useLibrary();
+  const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
 
   const [tab, setTab] = useState('catalogo');
@@ -45,121 +47,130 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#FAF7F2] gap-3.5">
-        <img
-          src="./icons/icon-192.png"
-          alt="Libreria 2ALD"
-          className="w-14 h-14 rounded-2xl img-outline animate-pulse shadow-sm"
-        />
-        <p className="text-sm font-semibold text-[#535A66]">Apertura Libreria 2ALD...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <>
-        <AuthScreen pwa={pwa} />
-        <InstallIOSModal open={pwa.showIOSGuide} onClose={() => pwa.setShowIOSGuide(false)} />
-      </>
-    );
-  }
-
-  const effectiveTab =
-    tab === 'admin' && !isAdmin ? 'catalogo' : tab === 'god' && !isGod ? 'catalogo' : tab;
-
   return (
     <>
-      <ChaosEngine />
-      <AppShell
-        activeTab={effectiveTab}
-        onChangeTab={handleChangeTab}
-        onOpenProfile={() => setProfileOpen(true)}
-        pwa={pwa}
-      >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={effectiveTab}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-          >
-            {effectiveTab === 'catalogo' && (
-              <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
-            )}
-            {effectiveTab === 'prestiti' && (
-              <PrestitiView
-                onSelectBook={(id) => setSelectedBookId(id)}
-                onOpenReview={(id) => setReviewBookId(id)}
-                onOpenEditBook={(id) => setEditBookId(id)}
-                onGoCatalog={() => handleChangeTab('catalogo')}
-              />
-            )}
-            {effectiveTab === 'recensioni' && (
-              <SocialView
-                onOpenReview={(id) => setReviewBookId(id)}
+      <Toaster
+        position="top-center"
+        theme={resolvedTheme}
+        richColors
+        toastOptions={{
+          style: { fontFamily: 'Figtree, sans-serif' },
+        }}
+      />
+
+      {!authReady ? (
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-3.5">
+          <img
+            src="./icons/icon-192.png"
+            alt="Libreria 2ALD"
+            className="w-14 h-14 rounded-2xl img-outline animate-pulse shadow-sm"
+          />
+          <p className="text-sm font-semibold text-[var(--ink-secondary)]">Apertura Libreria 2ALD...</p>
+        </div>
+      ) : !user ? (
+        <>
+          <AuthScreen pwa={pwa} />
+          <InstallIOSModal open={pwa.showIOSGuide} onClose={() => pwa.setShowIOSGuide(false)} />
+        </>
+      ) : (
+        (() => {
+          const effectiveTab =
+            tab === 'admin' && !isAdmin ? 'catalogo' : tab === 'god' && !isGod ? 'catalogo' : tab;
+
+          return (
+            <>
+              <ChaosEngine />
+              <AppShell
+                activeTab={effectiveTab}
+                onChangeTab={handleChangeTab}
+                onOpenProfile={() => setProfileOpen(true)}
+                pwa={pwa}
+              >
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={effectiveTab}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    {effectiveTab === 'catalogo' && (
+                      <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
+                    )}
+                    {effectiveTab === 'prestiti' && (
+                      <PrestitiView
+                        onSelectBook={(id) => setSelectedBookId(id)}
+                        onOpenReview={(id) => setReviewBookId(id)}
+                        onOpenEditBook={(id) => setEditBookId(id)}
+                        onGoCatalog={() => handleChangeTab('catalogo')}
+                      />
+                    )}
+                    {effectiveTab === 'recensioni' && (
+                      <SocialView
+                        onOpenReview={(id) => setReviewBookId(id)}
+                        onReply={(target) => setReplyTarget(target)}
+                      />
+                    )}
+                    {effectiveTab === 'proponi' && <ProponiView />}
+                    {effectiveTab === 'admin' && isAdmin && (
+                      <AdminView
+                        onOpenEditBook={(id) => setEditBookId(id)}
+                        onOpenSguardo={(uid) => setSguardoUid(uid)}
+                      />
+                    )}
+                    {effectiveTab === 'god' && isGod && (
+                      <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </AppShell>
+
+              <BookDetailSheet
+                bookId={selectedBookId}
+                onClose={() => setSelectedBookId(null)}
                 onReply={(target) => setReplyTarget(target)}
+                onOpenReview={(id) => setReviewBookId(id)}
               />
-            )}
-            {effectiveTab === 'proponi' && <ProponiView />}
-            {effectiveTab === 'admin' && isAdmin && (
-              <AdminView
-                onOpenEditBook={(id) => setEditBookId(id)}
-                onOpenSguardo={(uid) => setSguardoUid(uid)}
+
+              <ProfileModal
+                open={profileOpen}
+                onClose={() => setProfileOpen(false)}
+                pwa={pwa}
               />
-            )}
-            {effectiveTab === 'god' && isGod && (
-              <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </AppShell>
 
-      <BookDetailSheet
-        bookId={selectedBookId}
-        onClose={() => setSelectedBookId(null)}
-        onReply={(target) => setReplyTarget(target)}
-        onOpenReview={(id) => setReviewBookId(id)}
-      />
+              <InstallIOSModal
+                open={pwa.showIOSGuide}
+                onClose={() => pwa.setShowIOSGuide(false)}
+              />
 
-      <ProfileModal
-        open={profileOpen}
-        onClose={() => setProfileOpen(false)}
-        pwa={pwa}
-      />
+              <ReviewModal
+                bookId={reviewBookId}
+                onClose={() => setReviewBookId(null)}
+              />
 
-      <InstallIOSModal
-        open={pwa.showIOSGuide}
-        onClose={() => pwa.setShowIOSGuide(false)}
-      />
+              <ReplyModal
+                target={replyTarget}
+                onClose={() => setReplyTarget(null)}
+              />
 
-      <ReviewModal
-        bookId={reviewBookId}
-        onClose={() => setReviewBookId(null)}
-      />
+              <EditBookModal
+                bookId={editBookId}
+                onClose={() => setEditBookId(null)}
+              />
 
-      <ReplyModal
-        target={replyTarget}
-        onClose={() => setReplyTarget(null)}
-      />
+              <RadarModal
+                open={radarOpen}
+                onClose={() => setRadarOpen(false)}
+              />
 
-      <EditBookModal
-        bookId={editBookId}
-        onClose={() => setEditBookId(null)}
-      />
-
-      <RadarModal
-        open={radarOpen}
-        onClose={() => setRadarOpen(false)}
-      />
-
-      <SguardoDivinoModal
-        uid={sguardoUid}
-        onClose={() => setSguardoUid(null)}
-      />
+              <SguardoDivinoModal
+                uid={sguardoUid}
+                onClose={() => setSguardoUid(null)}
+              />
+            </>
+          );
+        })()
+      )}
     </>
   );
 }
@@ -167,18 +178,13 @@ function AppContent() {
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <LibraryProvider>
-        <ConfirmProvider>
-          <Toaster
-            position="top-center"
-            richColors
-            toastOptions={{
-              style: { fontFamily: 'Figtree, sans-serif' },
-            }}
-          />
-          <AppContent />
-        </ConfirmProvider>
-      </LibraryProvider>
+      <ThemeProvider>
+        <LibraryProvider>
+          <ConfirmProvider>
+            <AppContent />
+          </ConfirmProvider>
+        </LibraryProvider>
+      </ThemeProvider>
     </MotionConfig>
   );
 }

@@ -18,7 +18,10 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
 
   if (children.length === 0) return null;
 
-  const indentCls = depth === 0 ? 'mt-3 pl-3.5 border-l-2 border-[#DFE3E8]' : 'mt-2.5 pl-3 border-l-2 border-[#E6E9ED]';
+  const indentCls =
+    depth === 0
+      ? 'mt-3 pl-3.5 border-l-2 border-[var(--border-input)]'
+      : 'mt-2.5 pl-3 border-l-2 border-[var(--border-subtle)]';
 
   return (
     <div className={indentCls}>
@@ -33,22 +36,22 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
 
           return (
             <div key={c.id}>
-              <div className="rounded-xl bg-[#F6F7F5] p-3">
+              <div className="rounded-2xl bg-[var(--bg-subtle)] p-3">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <Avatar src={author.avatar} name={author.nome} size="xs" />
-                    <span className="text-xs font-bold text-[#14191F] truncate">{author.nome}</span>
+                    <span className="text-xs font-bold text-[var(--ink-primary)] truncate">{author.nome}</span>
                     {author.badge && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#FEF5E6] text-[#9A5509] text-[9px] font-bold uppercase shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[9px] font-bold uppercase shrink-0">
                         {author.badge}
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-[#7C8590] shrink-0">{formatShortDate(c.data)}</span>
+                  <span className="text-[11px] text-[var(--ink-muted)] shrink-0">{formatShortDate(c.data)}</span>
                 </div>
 
                 {c.testo && (
-                  <p className="text-xs sm:text-sm text-[#2A3139] leading-relaxed break-words text-pretty">
+                  <p className="text-xs sm:text-sm text-[var(--ink-primary)] leading-relaxed break-words text-pretty">
                     {c.testo}
                   </p>
                 )}
@@ -59,7 +62,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                     alt="GIF"
                     loading="lazy"
                     decoding="async"
-                    className="mt-2 rounded-lg max-w-[180px] max-h-40 object-cover img-outline bg-[#ECEEEB]"
+                    className="mt-2 rounded-xl max-w-[180px] max-h-40 object-cover img-outline bg-[var(--bg-card-solid)]"
                   />
                 )}
 
@@ -67,14 +70,14 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                   <button
                     type="button"
                     onClick={() => setLightboxSrc(c.fotoUrl)}
-                    className="mt-2 block rounded-lg overflow-hidden img-outline"
+                    className="mt-2 block rounded-xl overflow-hidden img-outline"
                   >
                     <img
                       src={c.fotoUrl}
                       alt="Allegato"
                       loading="lazy"
                       decoding="async"
-                      className="max-w-[220px] max-h-44 object-contain bg-white"
+                      className="max-w-[220px] max-h-44 object-contain bg-[var(--bg-card-solid)]"
                     />
                   </button>
                 )}
@@ -84,7 +87,9 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                     type="button"
                     onClick={() => vota(c.id, 'up', 'commenti').catch(() => toast.error('Errore voto'))}
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold tabular-nums btn-press ${
-                      isUp ? 'bg-[#157A57] text-white' : 'bg-white text-[#525B66] hover:bg-[#ECEEEB]'
+                      isUp
+                        ? 'bg-[var(--ok)] text-white'
+                        : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)]'
                     }`}
                   >
                     <ThumbsUp size={12} strokeWidth={1.75} />
@@ -94,7 +99,9 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                     type="button"
                     onClick={() => vota(c.id, 'down', 'commenti').catch(() => toast.error('Errore voto'))}
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold tabular-nums btn-press ${
-                      isDown ? 'bg-[#C8281D] text-white' : 'bg-white text-[#525B66] hover:bg-[#ECEEEB]'
+                      isDown
+                        ? 'bg-[var(--danger)] text-white'
+                        : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)]'
                     }`}
                   >
                     <ThumbsDown size={12} strokeWidth={1.75} />
@@ -109,7 +116,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                         replyToName: author.nome,
                       })
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#133B5C] bg-[#E8F0F6] hover:bg-[#D7E5F0] btn-press"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
                   >
                     Rispondi
                   </button>
@@ -126,7 +133,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                           eliminaCommento(c.id).catch(() => toast.error('Errore eliminazione'));
                         }
                       }}
-                      className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-[#C8281D] hover:bg-[#FDECEB] btn-press"
+                      className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-soft)] btn-press"
                     >
                       <Trash2 size={12} strokeWidth={1.75} />
                       Elimina
@@ -176,9 +183,9 @@ export function ReviewList({ bookReviews, onReply }) {
 
   if (!bookReviews || bookReviews.length === 0) {
     return (
-      <div className="rounded-xl bg-[#F6F7F5] py-8 px-4 text-center">
-        <p className="text-sm font-semibold text-[#525B66]">Ancora nessuna recensione.</p>
-        <p className="text-xs text-[#7C8590] mt-1">
+      <div className="rounded-2xl bg-[var(--bg-subtle)] py-8 px-4 text-center">
+        <p className="text-sm font-semibold text-[var(--ink-secondary)]">Ancora nessuna recensione.</p>
+        <p className="text-xs text-[var(--ink-muted)] mt-1">
           Quando qualcuno finisce di leggere questo libro, la discussione comparirà qui.
         </p>
       </div>
@@ -203,23 +210,23 @@ export function ReviewList({ bookReviews, onReply }) {
                 <Avatar src={author.avatar} name={author.nome} size="md" />
                 <div className="min-w-0">
                   <div className="flex items-center flex-wrap gap-1.5">
-                    <span className="font-bold text-sm sm:text-base text-[#14191F] truncate">
+                    <span className="font-bold text-sm sm:text-base text-[var(--ink-primary)] truncate">
                       {author.nome}
                     </span>
                     {author.badge && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#FEF5E6] text-[#9A5509] text-[10px] font-bold uppercase shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase shrink-0">
                         {author.badge}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#7C8590] mt-0.5">{formatShortDate(r.data)}</p>
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5">{formatShortDate(r.data)}</p>
                 </div>
               </div>
               {Number(r.voto) > 0 && <StarDisplay rating={r.voto} size="sm" />}
             </div>
 
             {textBody && (
-              <p className="text-sm text-[#2A3139] leading-relaxed break-words text-pretty mb-3">
+              <p className="text-sm text-[var(--ink-primary)] leading-relaxed break-words text-pretty mb-3">
                 {textBody}
               </p>
             )}
@@ -235,17 +242,17 @@ export function ReviewList({ bookReviews, onReply }) {
                   alt="Foto recensione"
                   loading="lazy"
                   decoding="async"
-                  className="max-w-full sm:max-w-sm max-h-60 object-contain bg-[#F6F7F5]"
+                  className="max-w-full sm:max-w-sm max-h-60 object-contain bg-[var(--bg-subtle)]"
                 />
               </button>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#ECEEEB]">
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--border-subtle)]">
               <button
                 type="button"
                 onClick={() => vota(r.id, 'up', 'recensioni').catch(() => toast.error('Errore voto'))}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
-                  isUp ? 'bg-[#157A57] text-white' : 'bg-[#F6F7F5] text-[#525B66] hover:bg-[#ECEEEB]'
+                  isUp ? 'bg-[var(--ok)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                 }`}
               >
                 <ThumbsUp size={13} strokeWidth={1.75} />
@@ -255,7 +262,7 @@ export function ReviewList({ bookReviews, onReply }) {
                 type="button"
                 onClick={() => vota(r.id, 'down', 'recensioni').catch(() => toast.error('Errore voto'))}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
-                  isDown ? 'bg-[#C8281D] text-white' : 'bg-[#F6F7F5] text-[#525B66] hover:bg-[#ECEEEB]'
+                  isDown ? 'bg-[var(--danger)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                 }`}
               >
                 <ThumbsDown size={13} strokeWidth={1.75} />
@@ -271,7 +278,7 @@ export function ReviewList({ bookReviews, onReply }) {
                     replyToName: author.nome,
                   })
                 }
-                className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[#133B5C] bg-[#E8F0F6] hover:bg-[#D7E5F0] btn-press"
+                className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
               >
                 <MessageSquare size={13} strokeWidth={1.75} />
                 Rispondi
@@ -290,7 +297,7 @@ export function ReviewList({ bookReviews, onReply }) {
                       eliminaRecensione(r.id, r.libroId).catch(() => toast.error('Errore eliminazione'));
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#C8281D] bg-[#FDECEB] hover:bg-[#FAD6D3] btn-press"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] btn-press"
                 >
                   <Trash2 size={13} strokeWidth={1.75} />
                   Elimina

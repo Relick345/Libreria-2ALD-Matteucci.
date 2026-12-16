@@ -50,7 +50,7 @@ export function ReviewModal({ bookId, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#14191F]/55 backdrop-blur-[2px] modal-backdrop"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-[3px] modal-backdrop"
       onClick={onClose}
     >
       <div
@@ -58,31 +58,31 @@ export function ReviewModal({ bookId, onClose }) {
         aria-modal="true"
         aria-labelledby="review-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-[var(--shadow-modal)] modal-panel relative"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-md p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-[var(--shadow-modal)] modal-panel relative"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Chiudi"
-          className="absolute top-4 right-4 w-9 h-9 rounded-xl flex items-center justify-center text-[#525B66] hover:bg-[#ECEEEB] btn-press"
+          className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press"
         >
           <X size={18} strokeWidth={1.75} />
         </button>
 
         <div className="pr-8">
-          <h2 id="review-modal-title" className="text-lg font-extrabold text-[#14191F]">
+          <h2 id="review-modal-title" className="font-display text-lg font-bold text-[var(--ink-primary)]">
             Scrivi una recensione
           </h2>
-          <p className="text-sm font-medium text-[#525B66] mt-0.5 truncate">{book.titolo}</p>
+          <p className="text-sm font-medium text-[var(--ink-secondary)] mt-0.5 truncate">{book.titolo}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="py-2 rounded-xl bg-[#F6F7F5]">
+          <div className="py-2 rounded-2xl bg-[var(--bg-subtle)]">
             <StarPicker value={voto} onChange={setVoto} />
           </div>
 
           <div>
-            <label htmlFor="review-comment" className="block text-xs font-semibold text-[#525B66] mb-1.5">
+            <label htmlFor="review-comment" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
               La tua opinione
             </label>
             <textarea
@@ -91,14 +91,14 @@ export function ReviewModal({ bookId, onClose }) {
               value={commento}
               onChange={(e) => setCommento(e.target.value)}
               placeholder="Cosa ti è piaciuto, com'è lo stile, a chi lo consiglieresti..."
-              className="w-full rounded-xl border border-[#D4D8DD] bg-[#F6F7F5] px-3.5 py-2.5 text-base text-[#14191F] focus:bg-white focus:border-[#133B5C] outline-none resize-none"
+              className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base resize-none"
             />
           </div>
 
-          <div className="rounded-xl bg-[#F6F7F5] p-3.5">
+          <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5">
             <label
               htmlFor="review-photo"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525B66] mb-2"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] mb-2"
             >
               <ImagePlus size={14} strokeWidth={1.75} />
               Allega una foto (opzionale)
@@ -108,7 +108,7 @@ export function ReviewModal({ bookId, onClose }) {
               type="file"
               accept="image/*"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-[#525B66]"
+              className="block w-full text-xs text-[var(--ink-secondary)]"
             />
           </div>
 
@@ -116,14 +116,14 @@ export function ReviewModal({ bookId, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-[#525B66] bg-[#ECEEEB] hover:bg-[#E1E4DF] btn-press"
+              className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press"
             >
               Annulla
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white bg-[#133B5C] hover:bg-[#0E2E49] disabled:opacity-60 btn-press"
+              className="flex-1 py-2.5 rounded-xl font-semibold text-sm btn-brand disabled:opacity-60"
             >
               {submitting ? 'Pubblicazione...' : 'Pubblica'}
             </button>

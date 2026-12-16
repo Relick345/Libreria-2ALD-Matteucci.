@@ -21,12 +21,15 @@ export function InstallBanner({ pwa }) {
     try {
       localStorage.setItem(DISMISS_KEY, '1');
     } catch {
-      // ignore storage quota errors
+      // ignore
     }
   };
 
   return (
-    <div className="mb-5 surface-card px-4 py-3 flex items-center justify-between gap-3 bg-[#EBF0FC]/80">
+    <div
+      style={{ backgroundColor: 'var(--brand-soft)' }}
+      className="mb-5 surface-card px-4 py-3 flex items-center justify-between gap-3"
+    >
       <div className="flex items-center gap-3 min-w-0">
         <img
           src="./icons/icon-192.png"
@@ -34,10 +37,10 @@ export function InstallBanner({ pwa }) {
           className="w-10 h-10 rounded-xl img-outline shrink-0"
         />
         <div className="min-w-0">
-          <p className="text-sm font-bold text-[#171A21] truncate">
+          <p className="text-sm font-bold text-[var(--ink-primary)] truncate">
             Installa Libreria 2ALD sul dispositivo
           </p>
-          <p className="text-xs text-[#535A66] truncate">
+          <p className="text-xs text-[var(--ink-secondary)] truncate">
             {pwa.isIOSSafari
               ? 'Aggiungila alla schermata Home di iPhone in 3 tocchi'
               : 'Apertura rapida a schermo intero come app nativa'}
@@ -49,7 +52,7 @@ export function InstallBanner({ pwa }) {
         <button
           type="button"
           onClick={pwa.triggerInstall}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2B457E] hover:bg-[#213766] text-white text-xs font-semibold btn-press"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-brand text-xs font-semibold"
         >
           {pwa.isIOSSafari ? (
             <>
@@ -73,7 +76,7 @@ export function InstallBanner({ pwa }) {
           type="button"
           onClick={handleDismiss}
           aria-label="Chiudi banner installazione"
-          className="w-8 h-8 rounded-xl flex items-center justify-center text-[#525B66] hover:bg-black/5 btn-press"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:bg-black/5 btn-press"
         >
           <X size={16} strokeWidth={1.75} />
         </button>

@@ -93,7 +93,7 @@ export function ReplyModal({ target, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#14191F]/55 backdrop-blur-[2px] modal-backdrop"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-[3px] modal-backdrop"
       onClick={onClose}
     >
       <div
@@ -101,13 +101,13 @@ export function ReplyModal({ target, onClose }) {
         aria-modal="true"
         aria-labelledby="reply-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel overflow-hidden"
+        className="bg-[var(--bg-card-solid)] text-[var(--ink-primary)] rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92dvh] flex flex-col shadow-[var(--shadow-modal)] modal-panel overflow-hidden"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E8EB] shrink-0">
-          <h2 id="reply-modal-title" className="text-base sm:text-lg font-extrabold text-[#14191F]">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
+          <h2 id="reply-modal-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
             {target.parentId ? (
               <>
-                Rispondi a <span className="text-[#133B5C]">{target.replyToName}</span>
+                Rispondi a <span className="text-[var(--brand-soft-text)]">{target.replyToName}</span>
               </>
             ) : (
               'Aggiungi un commento'
@@ -117,7 +117,7 @@ export function ReplyModal({ target, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Chiudi"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#525B66] hover:bg-[#ECEEEB] btn-press"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] bg-[var(--bg-subtle)] btn-press"
           >
             <X size={18} strokeWidth={1.75} />
           </button>
@@ -132,14 +132,14 @@ export function ReplyModal({ target, onClose }) {
             value={testo}
             onChange={(e) => setTesto(e.target.value)}
             placeholder="Scrivi una risposta..."
-            className="w-full rounded-xl border border-[#D4D8DD] bg-[#F6F7F5] px-3.5 py-2.5 text-base text-[#14191F] focus:bg-white focus:border-[#133B5C] outline-none resize-none"
+            className="w-full rounded-2xl field-input px-3.5 py-2.5 text-base resize-none"
           />
 
-          <div className="rounded-xl bg-[#F6F7F5] p-3.5 space-y-3.5">
+          <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3.5">
             <div>
               <label
                 htmlFor="reply-photo"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525B66] mb-1.5"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] mb-1.5"
               >
                 <ImagePlus size={14} strokeWidth={1.75} />
                 Aggiungi foto
@@ -149,20 +149,20 @@ export function ReplyModal({ target, onClose }) {
                 type="file"
                 accept="image/*"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-[#525B66]"
+                className="block w-full text-xs text-[var(--ink-secondary)]"
               />
             </div>
 
-            <div className="border-t border-[#E2E5E9] pt-3">
+            <div className="border-t border-[var(--border-subtle)] pt-3">
               <div className="flex items-center justify-between mb-2">
-                <label htmlFor="gif-search" className="text-xs font-semibold text-[#525B66]">
+                <label htmlFor="gif-search" className="text-xs font-semibold text-[var(--ink-secondary)]">
                   Cerca GIF
                 </label>
                 {selectedGif && (
                   <button
                     type="button"
                     onClick={() => setSelectedGif('')}
-                    className="text-xs font-semibold text-[#C8281D] hover:underline"
+                    className="text-xs font-semibold text-[var(--danger-text)] hover:underline"
                   >
                     Rimuovi selezione
                   </button>
@@ -172,7 +172,7 @@ export function ReplyModal({ target, onClose }) {
                 <Search
                   size={15}
                   strokeWidth={1.75}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7C8590]"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"
                 />
                 <input
                   id="gif-search"
@@ -180,13 +180,13 @@ export function ReplyModal({ target, onClose }) {
                   value={gifQuery}
                   onChange={(e) => setGifQuery(e.target.value)}
                   placeholder="Cerca su GIPHY..."
-                  className="w-full rounded-xl border border-[#D4D8DD] bg-white pl-9 pr-3 py-2 text-sm text-[#14191F] focus:border-[#133B5C] outline-none"
+                  className="w-full rounded-xl field-input pl-9 pr-3 py-2 text-sm"
                 />
               </div>
 
-              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2 h-36 overflow-y-auto rounded-xl bg-white p-2 border border-[#E5E8EB]">
+              <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2 h-36 overflow-y-auto rounded-xl bg-[var(--bg-card-solid)] p-2 border border-[var(--border-subtle)]">
                 {loadingGifs ? (
-                  <div className="col-span-full flex items-center justify-center text-xs font-medium text-[#7C8590]">
+                  <div className="col-span-full flex items-center justify-center text-xs font-medium text-[var(--ink-muted)]">
                     Caricamento GIF...
                   </div>
                 ) : (
@@ -198,7 +198,7 @@ export function ReplyModal({ target, onClose }) {
                         type="button"
                         onClick={() => setSelectedGif(isPicked ? '' : url)}
                         className={`relative h-22 rounded-lg overflow-hidden border-2 transition-transform btn-press ${
-                          isPicked ? 'border-[#133B5C] ring-2 ring-[#133B5C]/25' : 'border-transparent'
+                          isPicked ? 'border-[var(--brand)] ring-2 ring-[var(--brand-soft)]' : 'border-transparent'
                         }`}
                       >
                         <img
@@ -206,7 +206,7 @@ export function ReplyModal({ target, onClose }) {
                           alt="GIF"
                           loading="lazy"
                           decoding="async"
-                          className="w-full h-full object-cover bg-[#ECEEEB]"
+                          className="w-full h-full object-cover bg-[var(--bg-subtle)]"
                         />
                       </button>
                     );
@@ -219,7 +219,7 @@ export function ReplyModal({ target, onClose }) {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3 rounded-xl font-semibold text-sm sm:text-base text-white bg-[#133B5C] hover:bg-[#0E2E49] disabled:opacity-60 btn-press"
+            className="w-full py-3 rounded-2xl font-semibold text-sm sm:text-base btn-brand disabled:opacity-60"
           >
             {submitting ? 'Invio in corso...' : 'Pubblica risposta'}
           </button>

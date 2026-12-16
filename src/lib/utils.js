@@ -61,7 +61,7 @@ export function computeBookStats(bookId, reviews, fallbackBook = null) {
       distribution: [0, 0, 0, 0, 0],
     };
   }
-  const distribution = [0, 0, 0, 0, 0]; // index 0 -> 5 stars ... index 4 -> 1 star
+  const distribution = [0, 0, 0, 0, 0];
   let sum = 0;
   for (const r of matching) {
     const v = Math.min(5, Math.max(1, Math.round(Number(r.voto))));
@@ -94,11 +94,11 @@ export function getInitials(name) {
 }
 
 const AVATAR_TONES = [
-  { bg: '#E3ECF5', fg: '#133B5C' },
-  { bg: '#E3F1EA', fg: '#145A3E' },
-  { bg: '#F4E8E6', fg: '#7A271E' },
-  { bg: '#ECE9F4', fg: '#3E2E73' },
-  { bg: '#F4EFE1', fg: '#6B4E12' },
+  { bg: '#E0E7FF', fg: '#3730A3' },
+  { bg: '#D1FAE5', fg: '#065F46' },
+  { bg: '#FFE4E6', fg: '#9F1239' },
+  { bg: '#FEF3C7', fg: '#92400E' },
+  { bg: '#EDE9FE', fg: '#5B21B6' },
 ];
 
 export function getAvatarTone(seed) {
@@ -109,12 +109,12 @@ export function getAvatarTone(seed) {
 }
 
 const BOOK_SPINE_THEMES = [
-  { bg: '#133B5C', accent: '#D9A441', text: '#F6F7F5' },
-  { bg: '#23473B', accent: '#E2B66D', text: '#F5F6F2' },
-  { bg: '#5E2730', accent: '#E5C384', text: '#FAF7F4' },
-  { bg: '#2E3440', accent: '#88C0D0', text: '#ECEFF4' },
-  { bg: '#4E3829', accent: '#DFB775', text: '#FAF6F0' },
-  { bg: '#383054', accent: '#D7B96B', text: '#F6F5FA' },
+  { bg: '#3730A3', accent: '#FBBF24', text: '#F8FAFC' },
+  { bg: '#0F766E', accent: '#FDE68A', text: '#F8FAFC' },
+  { bg: '#9F1239', accent: '#FCD34D', text: '#FFF1F2' },
+  { bg: '#1D4ED8', accent: '#93C5FD', text: '#EFF6FF' },
+  { bg: '#92400E', accent: '#FDE68A', text: '#FFFBEB' },
+  { bg: '#5B21B6', accent: '#DDD6FE', text: '#F5F3FF' },
 ];
 
 export function getBookSpineTheme(title) {
@@ -198,18 +198,172 @@ export function validateRegistrationInput(nome, email) {
   }
 }
 
+export function cleanBookDescription(rawHtml, maxChars = 640) {
+  if (!rawHtml) return '';
+  let text = String(rawHtml)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&rsquo;|&lsquo;/gi, "'")
+    .replace(/&ldquo;|&rdquo;/gi, '"')
+    .replace(/&ndash;|&mdash;/gi, '–')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars);
+  const lastPeriod = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
+  if (lastPeriod > maxChars * 0.55) {
+    return slice.slice(0, lastPeriod + 1).trim();
+  }
+  const lastSpace = slice.lastIndexOf(' ');
+  return `${(lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim()}...`;
+}
+
 export async function searchOpenLibrary(queryStr, signal) {
   const q = (queryStr || '').trim();
   if (q.length < 2) return [];
   const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6&fields=key,title,author_name,first_publish_year,cover_i`;
   const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error('Servizio ricerca libri temporaneamente non disponibile.');
+  if (!res.ok) throw new Error('Ricerca OpenLibrary non disponibile.');
   const data = await res.json();
   return (data.docs || []).map((doc) => ({
-    key: doc.key,
+    key: `ol-${doc.key}`,
     title: doc.title || '',
     author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : '',
     year: doc.first_publish_year ? String(doc.first_publish_year) : '',
     coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : '',
+    synopsis: '',
+    genre: '',
+    source: 'Open Library',
   }));
+}
+
+function scoreItalianMatch(item, qLower) {
+  const t = (item.title || '').toLowerCase();
+  let score = 0;
+  if (t === qLower) score += 100;
+  else if (t.startsWith(qLower)) score += 60;
+  else if (t.includes(qLower)) score += 35;
+  if (item.coverUrl) score += 15;
+  if (item.synopsis && item.synopsis.length > 60) score += 20;
+  return score;
+}
+
+export async function searchItalianBooks(queryStr, signal) {
+  const q = (queryStr || '').trim();
+  if (q.length < 2) return [];
+  const qLower = q.toLowerCase();
+
+  let appleResults = [];
+  try {
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&country=it&entity=ebook&limit=10`;
+    const res = await fetch(url, { signal });
+    if (res.ok) {
+      const data = await res.json();
+      appleResults = (data.results || []).map((r) => ({
+        key: `ab-${r.trackId}`,
+        title: (r.trackName || '').replace(/\s*\(ed\.?\s*italiana\)\s*/i, '').trim(),
+        author: r.artistName || '',
+        year: r.releaseDate ? String(r.releaseDate).slice(0, 4) : '',
+        coverUrl: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : '',
+        synopsis: cleanBookDescription(r.description || ''),
+        genre: Array.isArray(r.genres) ? r.genres[0] || '' : '',
+        source: 'Apple Books IT',
+      }));
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+  }
+
+  let combined = [...appleResults];
+  if (combined.length < 4) {
+    try {
+      const ol = await searchOpenLibrary(q, signal);
+      const existingTitles = new Set(combined.map((x) => x.title.toLowerCase()));
+      for (const item of ol) {
+        if (!existingTitles.has(item.title.toLowerCase())) {
+          combined.push(item);
+        }
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+    }
+  }
+
+  return combined
+    .sort((a, b) => scoreItalianMatch(b, qLower) - scoreItalianMatch(a, qLower))
+    .slice(0, 8);
+}
+
+export async function fetchItalianSynopsis(title, author = '', signal) {
+  const cleanTitle = (title || '').trim();
+  const cleanAuthor = (author || '').trim();
+  if (!cleanTitle) throw new Error('Inserisci prima il titolo del libro.');
+
+  const term = `${cleanTitle} ${cleanAuthor}`.trim();
+  // 1. Apple Books Italia (sinossi editoriali reali in italiano)
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=it&entity=ebook&limit=6`,
+      { signal }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const qLower = cleanTitle.toLowerCase();
+      const sorted = (data.results || [])
+        .map((r) => ({
+          title: (r.trackName || '').trim(),
+          author: r.artistName || '',
+          year: r.releaseDate ? String(r.releaseDate).slice(0, 4) : '',
+          coverUrl: r.artworkUrl100 ? r.artworkUrl100.replace('100x100bb', '600x600bb') : '',
+          synopsis: cleanBookDescription(r.description || ''),
+        }))
+        .sort((a, b) => scoreItalianMatch(b, qLower) - scoreItalianMatch(a, qLower));
+
+      const best = sorted.find((x) => x.synopsis && x.synopsis.length >= 60);
+      if (best) return best;
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+  }
+
+  // 2. Fallback Wikipedia Italia
+  try {
+    const wpUrl = `https://it.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+      `${cleanTitle} ${cleanAuthor || 'romanzo libro'}`
+    )}&srlimit=3&format=json&origin=*`;
+    const wpRes = await fetch(wpUrl, { signal });
+    if (wpRes.ok) {
+      const wpData = await wpRes.json();
+      const hit = wpData?.query?.search?.[0];
+      if (hit?.title) {
+        const sumRes = await fetch(
+          `https://it.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title)}`,
+          { signal }
+        );
+        if (sumRes.ok) {
+          const sumData = await sumRes.json();
+          const extract = cleanBookDescription(sumData?.extract || '');
+          if (extract.length >= 50) {
+            return {
+              title: cleanTitle,
+              author: cleanAuthor,
+              year: '',
+              coverUrl: sumData?.thumbnail?.source || '',
+              synopsis: extract,
+            };
+          }
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+  }
+
+  return null;
 }

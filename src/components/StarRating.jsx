@@ -8,8 +8,8 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
 
   if (numeric <= 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#7C8590]">
-        <Star size={iconSize} strokeWidth={1.75} className="text-[#CBD2D9]" />
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)]">
+        <Star size={iconSize} strokeWidth={1.75} className="opacity-45" />
         <span>Nessun voto</span>
       </span>
     );
@@ -23,15 +23,15 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
             key={i}
             size={iconSize}
             strokeWidth={1.75}
-            className={i <= rounded ? 'text-[#D98218] fill-[#D98218]' : 'text-[#D3D8DE]'}
+            className={i <= rounded ? 'text-[#F59E0B] fill-[#F59E0B]' : 'text-[var(--ink-muted)] opacity-35'}
           />
         ))}
       </div>
-      <span className="text-xs font-semibold text-[#14191F] tabular-nums">
+      <span className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
         {numeric.toFixed(1)}
       </span>
       {count !== null && (
-        <span className="text-xs text-[#7C8590] tabular-nums">({count})</span>
+        <span className="text-xs text-[var(--ink-muted)] tabular-nums">({count})</span>
       )}
     </div>
   );
@@ -61,7 +61,7 @@ export function StarPicker({ value, onChange }) {
               size={28}
               strokeWidth={1.75}
               className={`transition-colors duration-150 ${
-                filled ? 'text-[#D98218] fill-[#D98218]' : 'text-[#C6CDD4]'
+                filled ? 'text-[#F59E0B] fill-[#F59E0B]' : 'text-[var(--ink-muted)] opacity-45'
               }`}
             />
           </button>
