@@ -9,6 +9,7 @@ import {
   signOut,
   updateProfile,
   sendPasswordResetEmail,
+  sendEmailVerification,
   collection,
   doc,
   getDoc,
@@ -28,6 +29,7 @@ import {
   toMillis,
   compressImage,
   validateRegistrationInput,
+  verifyEmailRealDomain,
 } from '../lib/utils';
 
 const LibraryContext = createContext(null);
@@ -368,7 +370,7 @@ export function LibraryProvider({ children }) {
 
   const register = async (nome, email, password) => {
     validateRegistrationInput(nome, email);
-    const cleanEmail = email.trim();
+    const cleanEmail = await verifyEmailRealDomain(email);
     const cleanNome = nome.trim();
 
     let cred;
@@ -412,13 +414,44 @@ export function LibraryProvider({ children }) {
       lastActive: serverTimestamp(),
       deviceId,
     });
+    sendEmailVerification(cred.user).catch(() => {});
+    toast.success("Account creato! Ti abbiamo inviato un'email di conferma.");
   };
 
   const resetPassword = async (email) => {
-    const cleanEmail = (email || '').trim();
-    if (!cleanEmail) throw new Error('Inserisci prima la tua email.');
-    await sendPasswordResetEmail(auth, cleanEmail);
-    toast.success('Email di recupero inviata. Controlla anche lo spam.');
+    const cleanEmail = await verifyEmailRealDomain(email);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      toast.success(`Email di recupero inviata a ${cleanEmail}. Controlla anche lo spam.`);
+      return cleanEmail;
+    } catch (error) {
+      if (error.code === 'auth/invalid-email') {
+        throw new Error("Il formato dell'email non è valido.");
+      }
+      if (error.code === 'auth/user-not-found') {
+        throw new Error('Nessun account registrato con questa email.');
+      }
+      if (error.code === 'auth/too-many-requests') {
+        throw new Error('Troppe richieste ravvicinate. Riprova tra qualche minuto.');
+      }
+      if (error.code === 'auth/network-request-failed') {
+        throw new Error('Errore di rete: controlla la connessione e riprova.');
+      }
+      throw new Error(error.message || "Impossibile inviare l'email di recupero.");
+    }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) throw new Error('Devi accedere prima.');
+    try {
+      await sendEmailVerification(auth.currentUser);
+      toast.success('Email di verifica inviata! Controlla la tua casella e lo spam.');
+    } catch (error) {
+      if (error.code === 'auth/too-many-requests') {
+        throw new Error('Hai già richiesto una verifica poco fa. Attendi qualche minuto.');
+      }
+      throw new Error("Impossibile inviare l'email di verifica ora.");
+    }
   };
 
   const logout = async () => {
@@ -449,7 +482,7 @@ export function LibraryProvider({ children }) {
 
     let avatarUrl = oldAvatar ?? null;
     if (file) {
-      avatarUrl = await compressImage(file, 150, 150, 0.45, true);
+      avatarUrl = await compressImage(file, 128, 128, 0.55, true, 14_000);
     }
 
     await updateDoc(doc(db, 'utenti', user.uid), {
@@ -508,7 +541,7 @@ export function LibraryProvider({ children }) {
   const inviaProposta = async ({ titolo, autore, data_pubblicazione, trama, file, url_copertina }) => {
     let copUrl = (url_copertina || '').trim();
     if (file) {
-      copUrl = await compressImage(file, 300, 420, 0.55, false);
+      copUrl = await compressImage(file, 260, 390, 0.58, false, 32_000);
     }
     await addDoc(collection(db, 'richieste'), {
       tipo: 'nuovo_libro',
@@ -531,7 +564,7 @@ export function LibraryProvider({ children }) {
     if (!voto) throw new Error('Seleziona una valutazione da 1 a 5 stelle.');
     let fotoUrl = '';
     if (file) {
-      fotoUrl = await compressImage(file, 450, 450, 0.55, false);
+      fotoUrl = await compressImage(file, 420, 420, 0.55, false, 42_000);
     }
     const libro = books.find((b) => b.id === libroId);
     const existing = reviews.filter((r) => r.libroId === libroId && Number(r.voto) >= 1);
@@ -585,7 +618,7 @@ export function LibraryProvider({ children }) {
     }
     let fotoUrl = '';
     if (file) {
-      fotoUrl = await compressImage(file, 450, 450, 0.55, false);
+      fotoUrl = await compressImage(file, 420, 420, 0.55, false, 42_000);
     }
     await addDoc(collection(db, 'commenti'), {
       recensioneId,
@@ -706,7 +739,7 @@ export function LibraryProvider({ children }) {
 
     let copUrl = libro.copertina || '';
     if (file) {
-      copUrl = await compressImage(file, 300, 420, 0.55, false);
+      copUrl = await compressImage(file, 260, 390, 0.58, false, 32_000);
     } else if (url_copertina !== undefined && url_copertina.trim() !== '') {
       copUrl = url_copertina.trim();
     }
@@ -953,6 +986,7 @@ export function LibraryProvider({ children }) {
     login,
     register,
     resetPassword,
+    resendVerificationEmail,
     logout,
     saveProfile,
     richiediPrestito,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
@@ -9,18 +9,30 @@ import { ChaosEngine } from './components/ChaosEngine';
 import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
-import { PrestitiView } from './components/PrestitiView';
-import { SocialView } from './components/SocialView';
-import { ProponiView } from './components/ProponiView';
-import { AdminView } from './components/AdminView';
-import { OlimpoView } from './components/OlimpoView';
-import { BookDetailSheet } from './components/BookDetailSheet';
-import { ProfileModal } from './components/modals/ProfileModal';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
-import { ReviewModal } from './components/modals/ReviewModal';
-import { ReplyModal } from './components/modals/ReplyModal';
-import { EditBookModal } from './components/modals/EditBookModal';
-import { RadarModal, SguardoDivinoModal } from './components/modals/GodModals';
+
+const PrestitiView = lazy(() => import('./components/PrestitiView').then((m) => ({ default: m.PrestitiView })));
+const SocialView = lazy(() => import('./components/SocialView').then((m) => ({ default: m.SocialView })));
+const ProponiView = lazy(() => import('./components/ProponiView').then((m) => ({ default: m.ProponiView })));
+const AdminView = lazy(() => import('./components/AdminView').then((m) => ({ default: m.AdminView })));
+const OlimpoView = lazy(() => import('./components/OlimpoView').then((m) => ({ default: m.OlimpoView })));
+const BookDetailSheet = lazy(() => import('./components/BookDetailSheet').then((m) => ({ default: m.BookDetailSheet })));
+const ProfileModal = lazy(() => import('./components/modals/ProfileModal').then((m) => ({ default: m.ProfileModal })));
+const ReviewModal = lazy(() => import('./components/modals/ReviewModal').then((m) => ({ default: m.ReviewModal })));
+const ReplyModal = lazy(() => import('./components/modals/ReplyModal').then((m) => ({ default: m.ReplyModal })));
+const EditBookModal = lazy(() => import('./components/modals/EditBookModal').then((m) => ({ default: m.EditBookModal })));
+const RadarModal = lazy(() => import('./components/modals/GodModals').then((m) => ({ default: m.RadarModal })));
+const SguardoDivinoModal = lazy(() =>
+  import('./components/modals/GodModals').then((m) => ({ default: m.SguardoDivinoModal }))
+);
+
+function TabFallback() {
+  return (
+    <div className="surface-card p-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
+      Caricamento sezione...
+    </div>
+  );
+}
 
 function AppContent() {
   const { authReady, user, isAdmin, isGod, touchActive } = useLibrary();
@@ -105,49 +117,39 @@ function AppContent() {
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                   >
-                    {effectiveTab === 'catalogo' && (
+                    {effectiveTab === 'catalogo' ? (
                       <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
-                    )}
-                    {effectiveTab === 'prestiti' && (
-                      <PrestitiView
-                        onSelectBook={(id) => setSelectedBookId(id)}
-                        onOpenReview={(id) => setReviewBookId(id)}
-                        onOpenEditBook={(id) => setEditBookId(id)}
-                        onGoCatalog={() => handleChangeTab('catalogo')}
-                      />
-                    )}
-                    {effectiveTab === 'recensioni' && (
-                      <SocialView
-                        onOpenReview={(id) => setReviewBookId(id)}
-                        onReply={(target) => setReplyTarget(target)}
-                      />
-                    )}
-                    {effectiveTab === 'proponi' && <ProponiView />}
-                    {effectiveTab === 'admin' && isAdmin && (
-                      <AdminView
-                        onOpenEditBook={(id) => setEditBookId(id)}
-                        onOpenSguardo={(uid) => setSguardoUid(uid)}
-                      />
-                    )}
-                    {effectiveTab === 'god' && isGod && (
-                      <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
+                    ) : (
+                      <Suspense fallback={<TabFallback />}>
+                        {effectiveTab === 'prestiti' && (
+                          <PrestitiView
+                            onSelectBook={(id) => setSelectedBookId(id)}
+                            onOpenReview={(id) => setReviewBookId(id)}
+                            onOpenEditBook={(id) => setEditBookId(id)}
+                            onGoCatalog={() => handleChangeTab('catalogo')}
+                          />
+                        )}
+                        {effectiveTab === 'recensioni' && (
+                          <SocialView
+                            onOpenReview={(id) => setReviewBookId(id)}
+                            onReply={(target) => setReplyTarget(target)}
+                          />
+                        )}
+                        {effectiveTab === 'proponi' && <ProponiView />}
+                        {effectiveTab === 'admin' && isAdmin && (
+                          <AdminView
+                            onOpenEditBook={(id) => setEditBookId(id)}
+                            onOpenSguardo={(uid) => setSguardoUid(uid)}
+                          />
+                        )}
+                        {effectiveTab === 'god' && isGod && (
+                          <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
+                        )}
+                      </Suspense>
                     )}
                   </motion.div>
                 </AnimatePresence>
               </AppShell>
-
-              <BookDetailSheet
-                bookId={selectedBookId}
-                onClose={() => setSelectedBookId(null)}
-                onReply={(target) => setReplyTarget(target)}
-                onOpenReview={(id) => setReviewBookId(id)}
-              />
-
-              <ProfileModal
-                open={profileOpen}
-                onClose={() => setProfileOpen(false)}
-                pwa={pwa}
-              />
 
               <InstallIOSModal
                 open={pwa.showGuide}
@@ -155,30 +157,59 @@ function AppContent() {
                 pwa={pwa}
               />
 
-              <ReviewModal
-                bookId={reviewBookId}
-                onClose={() => setReviewBookId(null)}
-              />
+              <Suspense fallback={null}>
+                {selectedBookId && (
+                  <BookDetailSheet
+                    bookId={selectedBookId}
+                    onClose={() => setSelectedBookId(null)}
+                    onReply={(target) => setReplyTarget(target)}
+                    onOpenReview={(id) => setReviewBookId(id)}
+                  />
+                )}
 
-              <ReplyModal
-                target={replyTarget}
-                onClose={() => setReplyTarget(null)}
-              />
+                {profileOpen && (
+                  <ProfileModal
+                    open={profileOpen}
+                    onClose={() => setProfileOpen(false)}
+                    pwa={pwa}
+                  />
+                )}
 
-              <EditBookModal
-                bookId={editBookId}
-                onClose={() => setEditBookId(null)}
-              />
+                {reviewBookId && (
+                  <ReviewModal
+                    bookId={reviewBookId}
+                    onClose={() => setReviewBookId(null)}
+                  />
+                )}
 
-              <RadarModal
-                open={radarOpen}
-                onClose={() => setRadarOpen(false)}
-              />
+                {replyTarget && (
+                  <ReplyModal
+                    target={replyTarget}
+                    onClose={() => setReplyTarget(null)}
+                  />
+                )}
 
-              <SguardoDivinoModal
-                uid={sguardoUid}
-                onClose={() => setSguardoUid(null)}
-              />
+                {editBookId && (
+                  <EditBookModal
+                    bookId={editBookId}
+                    onClose={() => setEditBookId(null)}
+                  />
+                )}
+
+                {radarOpen && (
+                  <RadarModal
+                    open={radarOpen}
+                    onClose={() => setRadarOpen(false)}
+                  />
+                )}
+
+                {sguardoUid && (
+                  <SguardoDivinoModal
+                    uid={sguardoUid}
+                    onClose={() => setSguardoUid(null)}
+                  />
+                )}
+              </Suspense>
             </>
           );
         })()

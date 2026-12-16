@@ -12,6 +12,7 @@ import {
   Smartphone,
   Check,
   Palette,
+  MailCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
@@ -19,7 +20,7 @@ import { useTheme, ACCENT_OPTIONS } from '../../hooks/useTheme';
 import { Avatar } from '../Avatar';
 
 export function ProfileModal({ open, onClose, pwa }) {
-  const { user, userData, books, reviews, saveProfile, wishlist } = useLibrary();
+  const { user, userData, books, reviews, saveProfile, resendVerificationEmail, wishlist } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
   const [file, setFile] = useState(null);
@@ -232,9 +233,25 @@ export function ProfileModal({ open, onClose, pwa }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
-                Email account
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+                  Email account
+                </label>
+                {user.emailVerified ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[10px] font-bold">
+                    <MailCheck size={11} strokeWidth={2.2} />
+                    Verificata
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => resendVerificationEmail().catch((err) => toast.error(err.message))}
+                    className="text-[11px] font-bold text-[var(--brand-soft-text)] hover:underline"
+                  >
+                    Invia link di verifica
+                  </button>
+                )}
+              </div>
               <input
                 type="email"
                 value={user.email || ''}

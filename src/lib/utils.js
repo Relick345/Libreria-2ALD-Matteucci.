@@ -124,10 +124,28 @@ export function getBookSpineTheme(title) {
   return BOOK_SPINE_THEMES[Math.abs(hash) % BOOK_SPINE_THEMES.length];
 }
 
-export async function compressImage(file, maxWidth = 300, maxHeight = 400, quality = 0.5, isSquare = false) {
+const MAX_RAW_IMAGE_BYTES = 20 * 1024 * 1024;
+
+function encodeCanvasSafe(canvas, quality) {
+  const webp = canvas.toDataURL('image/webp', quality);
+  if (webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+export async function compressImage(
+  file,
+  maxWidth = 300,
+  maxHeight = 400,
+  quality = 0.55,
+  isSquare = false,
+  maxBytes = 42_000
+) {
   if (!file) return null;
   if (file.type?.startsWith('video/')) {
     throw new Error('I video sono troppo pesanti per il database. Seleziona una foto.');
+  }
+  if (file.size > MAX_RAW_IMAGE_BYTES) {
+    throw new Error('Immagine troppo grande (massimo 20 MB). Scegli un file più leggero.');
   }
   const isImageLike = file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name || '');
   if (!isImageLike) return null;
@@ -148,8 +166,8 @@ export async function compressImage(file, maxWidth = 300, maxHeight = 400, quali
     if (isSquare) {
       const minSize = Math.min(w, h);
       const target = Math.min(minSize, maxWidth);
-      canvas.width = target;
-      canvas.height = target;
+      canvas.width = Math.max(1, target);
+      canvas.height = Math.max(1, target);
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, (w - minSize) / 2, (h - minSize) / 2, minSize, minSize, 0, 0, target, target);
     } else {
@@ -166,7 +184,23 @@ export async function compressImage(file, maxWidth = 300, maxHeight = 400, quali
       canvas.height = Math.max(1, h);
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
     }
-    return canvas.toDataURL('image/webp', quality);
+
+    let q = quality;
+    let dataUrl = encodeCanvasSafe(canvas, q);
+    while (dataUrl.length > maxBytes && q > 0.28) {
+      q = Math.max(0.28, Math.round((q - 0.08) * 100) / 100);
+      dataUrl = encodeCanvasSafe(canvas, q);
+    }
+
+    if (dataUrl.length > maxBytes) {
+      const smaller = document.createElement('canvas');
+      smaller.width = Math.max(1, Math.round(canvas.width * 0.8));
+      smaller.height = Math.max(1, Math.round(canvas.height * 0.8));
+      smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
+      dataUrl = encodeCanvasSafe(smaller, 0.45);
+    }
+
+    return dataUrl;
   } catch (err) {
     if (/\.(heic|heif)$/i.test(file.name || '')) {
       throw new Error('Formato HEIC non supportato dal browser. Esporta o seleziona la foto come JPG/PNG.');
@@ -177,23 +211,137 @@ export async function compressImage(file, maxWidth = 300, maxHeight = 400, quali
   }
 }
 
-export function validateRegistrationInput(nome, email) {
+const STRICT_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]{2,}@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
+
+const COMMON_DOMAIN_TYPOS = {
+  'gmial.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'gmail.it': 'gmail.com',
+  'hotmial.com': 'hotmail.com',
+  'hotmal.com': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'outlook.con': 'outlook.com',
+  'iclod.com': 'icloud.com',
+  'icloud.con': 'icloud.com',
+  'yaho.com': 'yahoo.com',
+  'yahoo.con': 'yahoo.com',
+  'libero.cm': 'libero.it',
+  'virgilo.it': 'virgilio.it',
+  'tiscal.it': 'tiscali.it',
+};
+
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'temp-mail.org',
+  'tempmail.com',
+  '10minutemail.com',
+  '10minutemail.net',
+  'guerrillamail.com',
+  'guerrillamail.org',
+  'guerrillamailblock.com',
+  'sharklasers.com',
+  'grr.la',
+  'pokemail.net',
+  'mailinator.com',
+  'yopmail.com',
+  'yopmail.fr',
+  'yopmail.net',
+  'dispostable.com',
+  'maildrop.cc',
+  'trashmail.com',
+  'throwawaymail.com',
+  'getnada.com',
+  'nada.email',
+  'mohmal.com',
+  'fakemail.net',
+  'mailnesia.com',
+  'mintemail.com',
+  'emailondeck.com',
+  'burnermail.io',
+  'mailcatch.com',
+  'tempail.com',
+  'tempr.email',
+  'temp-mail.io',
+  'tmpmail.org',
+  'tmpmail.net',
+  'inboxkitten.com',
+  'harakirimail.com',
+  'mytemp.email',
+  'dropmail.me',
+  'crazymailing.com',
+  'emailfake.com',
+  'generator.email',
+  'mailpoof.com',
+  'moakt.com',
+  'spamgourmet.com',
+  'mail7.io',
+  'mail.tm',
+  'spambog.com',
+]);
+
+export function validateEmailAddress(email) {
   const cleanEmail = (email || '').trim();
-  const cleanNome = (nome || '').trim();
-  const emailRegex = /^[a-zA-Z0-9._%+-]{3,}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  if (!emailRegex.test(cleanEmail)) {
-    throw new Error("Devi inserire un'email reale e valida.");
+  if (!cleanEmail || /\s/.test(cleanEmail) || cleanEmail.includes('..') || !STRICT_EMAIL_REGEX.test(cleanEmail)) {
+    throw new Error("Inserisci un'email reale e valida (es. nome@gmail.com).");
   }
-  const fakeDomains = ['temp-mail.org', '10minutemail.com', 'guerrillamail.com', 'mailinator.com', 'yopmail.com'];
-  const domain = cleanEmail.split('@')[1]?.toLowerCase();
-  if (fakeDomains.includes(domain)) {
+  const [localPart, rawDomain] = cleanEmail.split('@');
+  const domain = (rawDomain || '').toLowerCase();
+  if (!localPart || localPart.startsWith('.') || localPart.endsWith('.')) {
+    throw new Error("Il formato dell'email non è valido.");
+  }
+
+  const suggested = COMMON_DOMAIN_TYPOS[domain];
+  if (suggested) {
+    throw new Error(`Controlla il dominio email: forse intendevi ${suggested}?`);
+  }
+
+  if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
     throw new Error('Non puoi usare email temporanee o usa e getta.');
   }
+
   const bannedWords = ['sborra', 'cazzo', 'merda', 'puttana', 'troia', 'fake', 'admin', 'root'];
   if (bannedWords.some((w) => cleanEmail.toLowerCase().includes(w))) {
     throw new Error('Email non consentita dalle regole di sicurezza.');
   }
-  if (!cleanNome) {
+  return { cleanEmail, domain };
+}
+
+export async function verifyEmailRealDomain(email) {
+  const { cleanEmail, domain } = validateEmailAddress(email);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(
+      `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`,
+      { signal: controller.signal }
+    );
+    if (!res.ok) return cleanEmail;
+    const data = await res.json();
+    if (data?.Status === 3) {
+      throw new Error("Il dominio di questa email non esiste. Inserisci un'email reale.");
+    }
+    if (data?.Status === 0) {
+      const mxRecords = (data.Answer || []).filter((a) => a.type === 15);
+      if (mxRecords.length === 0) {
+        throw new Error('Questo dominio non riceve email valide. Controlla di averla scritta bene.');
+      }
+    }
+  } catch (err) {
+    if (err.message?.includes('dominio')) throw err;
+    // Fail open only if DNS lookup times out or network is blocked/offline
+  } finally {
+    clearTimeout(timer);
+  }
+  return cleanEmail;
+}
+
+export function validateRegistrationInput(nome, email) {
+  validateEmailAddress(email);
+  const cleanNome = (nome || '').trim();
+  if (!cleanNome || cleanNome.length < 2) {
     throw new Error('Inserisci il tuo nome e cognome.');
   }
 }

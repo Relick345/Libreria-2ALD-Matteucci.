@@ -410,8 +410,12 @@
 }
 
 .book-aura-object {
-  transition: transform 360ms var(--ease-out), filter 360ms var(--ease-out);
-  filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.28));
+  transition: transform 300ms var(--ease-out);
+}
+
+.book-cover-frame {
+  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.28);
+  transition: box-shadow 300ms var(--ease-out);
 }
 
 .book-cover-sheen {
@@ -421,7 +425,7 @@
   background: linear-gradient(
     118deg,
     transparent 24%,
-    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.22) 48%,
     transparent 70%
   );
   transform: translateX(-115%);
@@ -437,8 +441,10 @@
     opacity: 0.72;
   }
   .group:hover .book-aura-object {
-    transform: translateY(-6px) rotate(-1.4deg) scale(1.04);
-    filter: drop-shadow(0 20px 30px rgba(15, 23, 42, 0.36));
+    transform: translateY(-5px);
+  }
+  .group:hover .book-cover-frame {
+    box-shadow: 0 20px 34px -8px rgba(15, 23, 42, 0.36);
   }
   .group:hover .book-cover-sheen {
     transform: translateX(115%);
