@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Drawer } from 'vaul';
 import { motion } from 'motion/react';
-import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen } from 'lucide-react';
+import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import { computeBookStats, formatShortDate, isScaduto, resolveUser, tempoRimanente } from '../lib/utils';
+import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { getBookSpineTheme } from '../lib/utils';
 import { StarDisplay } from './StarRating';
@@ -106,6 +107,31 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     }
   };
 
+  const handleShareBook = async () => {
+    const statusText = book.stato === 'disponibile' ? 'Disponibile ora' : 'Attualmente in prestito';
+    const ratingPart = stats.count > 0 ? ` (${stats.average.toFixed(1)}★)` : '';
+    const shareText = `${book.titolo} di ${book.autore}${ratingPart} — ${statusText} su Libreria 2ALD`;
+    const shareUrl = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${book.titolo} · Libreria 2ALD`,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+      toast.success('Scheda copiata negli appunti!');
+    } catch {
+      toast.info(shareText);
+    }
+  };
+
   const heroHeaderBlock = (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -145,9 +171,12 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
         {book.autore}
       </p>
       {owner && (
-        <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[var(--ink-muted)]">
-          Proposto da <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
-        </p>
+        <div className="mt-1.5 inline-flex items-center justify-center md:justify-start gap-1.5 text-[11px] sm:text-xs text-[var(--ink-muted)]">
+          <Avatar src={owner.avatar} name={owner.nome} size="xs" />
+          <span>
+            Pubblicato da <strong className="font-semibold text-[var(--ink-primary)]">{owner.nome}</strong>
+          </span>
+        </div>
       )}
 
       <div className="mt-3 sm:mt-4 flex flex-wrap items-center justify-center md:justify-start gap-2">
@@ -186,6 +215,17 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             Recensisci
           </motion.button>
         )}
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={handleShareBook}
+          aria-label="Condividi libro"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-semibold bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
+        >
+          <Share2 size={13} strokeWidth={1.85} />
+          Condividi
+        </motion.button>
       </div>
     </motion.div>
   );

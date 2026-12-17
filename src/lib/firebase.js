@@ -1,9 +1,15 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInWithPopup,
+  linkWithPopup,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   signOut,
   updateProfile,
   sendPasswordResetEmail,
@@ -42,6 +48,12 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 auth.languageCode = 'it';
 
+// Mantieni la sessione ricordata tra chiusure del browser e riavvii PWA
+setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
 let dbInstance;
 try {
   dbInstance = initializeFirestore(app, {
@@ -53,9 +65,15 @@ try {
 export const db = dbInstance;
 
 export {
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInWithPopup,
+  linkWithPopup,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   signOut,
   updateProfile,
   sendPasswordResetEmail,

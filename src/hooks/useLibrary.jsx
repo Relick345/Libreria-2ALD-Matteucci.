@@ -3,9 +3,15 @@ import { toast } from 'sonner';
 import {
   auth,
   db,
+  googleProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInWithPopup,
+  linkWithPopup,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   signOut,
   updateProfile,
   sendPasswordResetEmail,
@@ -343,9 +349,22 @@ export function LibraryProvider({ children }) {
   }, [user]);
 
   // --- AUTH ACTIONS ---
-  const login = async (email, password) => {
+  const applyAuthPersistence = async (rememberMe = true) => {
+    try {
+      localStorage.setItem('libreria_remember_me', rememberMe ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+    await setPersistence(
+      auth,
+      rememberMe ? browserLocalPersistence : browserSessionPersistence
+    ).catch(() => {});
+  };
+
+  const login = async (email, password, rememberMe = true) => {
     const cleanEmail = email.trim();
     try {
+      await applyAuthPersistence(rememberMe);
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
       const docRef = doc(db, 'utenti', cred.user.uid);
       const docSnap = await getDoc(docRef);
@@ -353,7 +372,7 @@ export function LibraryProvider({ children }) {
         await cred.user.delete();
         throw new Error("Il tuo account era stato rimosso. L'email è ora sbloccata: puoi registrarti di nuovo.");
       }
-      await updateDoc(docRef, { deviceId });
+      await updateDoc(docRef, { deviceId, lastActive: serverTimestamp() });
     } catch (error) {
       if (['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(error.code)) {
         throw new Error('Email o password non corretti.');
@@ -368,10 +387,12 @@ export function LibraryProvider({ children }) {
     }
   };
 
-  const register = async (nome, email, password) => {
+  const register = async (nome, email, password, rememberMe = true) => {
     validateRegistrationInput(nome, email);
     const cleanEmail = await verifyEmailRealDomain(email);
     const cleanNome = nome.trim();
+
+    await applyAuthPersistence(rememberMe);
 
     let cred;
     try {
@@ -416,6 +437,122 @@ export function LibraryProvider({ children }) {
     });
     sendEmailVerification(cred.user).catch(() => {});
     toast.success("Account creato! Ti abbiamo inviato un'email di conferma.");
+  };
+
+  const loginWithGoogle = async (rememberMe = true) => {
+    try {
+      await applyAuthPersistence(rememberMe);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const fbUser = cred.user;
+      const docRef = doc(db, 'utenti', fbUser.uid);
+      const docSnap = await getDoc(docRef);
+
+      if (docSnap.exists()) {
+        const existing = docSnap.data();
+        const updates = {
+          deviceId,
+          lastActive: serverTimestamp(),
+        };
+        if (!existing.avatar && fbUser.photoURL) {
+          updates.avatar = fbUser.photoURL;
+        }
+        await updateDoc(docRef, updates).catch(() => {});
+        const firstName = (existing.nome || fbUser.displayName || 'Lettore').split(' ')[0];
+        toast.success(`Bentornato, ${firstName}!`);
+      } else {
+        const emailPrefix = (fbUser.email || 'Lettore').split('@')[0].replace(/[._-]+/g, ' ').trim();
+        const fallbackName = emailPrefix
+          ? emailPrefix.replace(/\b\w/g, (ch) => ch.toUpperCase())
+          : 'Lettore';
+        let cleanNome = (fbUser.displayName || '').trim() || fallbackName;
+
+        // Avoid name collision if another classmate already uses the exact same display name
+        try {
+          const clashSnap = await getDocs(query(collection(db, 'utenti'), where('nome', '==', cleanNome)));
+          let taken = false;
+          clashSnap.forEach((d) => {
+            if (d.id !== fbUser.uid) taken = true;
+          });
+          if (taken) {
+            const suffix = (fbUser.email || fbUser.uid).slice(0, 4);
+            cleanNome = `${cleanNome} (${suffix})`;
+          }
+        } catch {
+          // ignore uniqueness check failure
+        }
+
+        if (!fbUser.displayName) {
+          await updateProfile(fbUser, { displayName: cleanNome }).catch(() => {});
+        }
+
+        await setDoc(docRef, {
+          nome: cleanNome,
+          email: fbUser.email || '',
+          ruolo: 'utente',
+          volte_admin: 0,
+          libri_letti: [],
+          badge: null,
+          avatar: fbUser.photoURL || null,
+          lastActive: serverTimestamp(),
+          deviceId,
+        });
+        toast.success('Accesso con Google completato! Benvenuto in Libreria 2ALD.');
+      }
+    } catch (error) {
+      if (error.code === 'auth/cancelled-popup-request') return;
+      if (error.code === 'auth/popup-closed-by-user') {
+        throw new Error('Accesso con Google annullato.');
+      }
+      if (error.code === 'auth/popup-blocked') {
+        throw new Error('Il browser ha bloccato il popup di Google. Consenti i popup e riprova.');
+      }
+      if (error.code === 'auth/account-exists-with-different-credential') {
+        throw new Error(
+          'Esiste già un account con questa email. Accedi con email e password, poi collega Google dal tuo profilo.'
+        );
+      }
+      if (error.code === 'auth/unauthorized-domain') {
+        throw new Error(
+          'Dominio non ancora autorizzato in Firebase Authentication (Impostazioni → Domini autorizzati).'
+        );
+      }
+      if (error.code === 'auth/operation-not-allowed') {
+        throw new Error(
+          'Attiva l’accesso con Google nella Console Firebase (Authentication → Sign-in method → Google).'
+        );
+      }
+      if (error.code === 'auth/network-request-failed') {
+        throw new Error('Errore di rete: controlla la connessione e riprova.');
+      }
+      throw new Error(error.message || "Impossibile completare l'accesso con Google.");
+    }
+  };
+
+  const linkGoogleAccount = async () => {
+    if (!auth.currentUser) throw new Error('Devi prima accedere al tuo account.');
+    try {
+      const res = await linkWithPopup(auth.currentUser, googleProvider);
+      if (!userData.avatar && res.user?.photoURL) {
+        await updateDoc(doc(db, 'utenti', res.user.uid), { avatar: res.user.photoURL }).catch(() => {});
+      }
+      toast.success('Account Google collegato! Ora puoi accedere anche con Google.');
+    } catch (error) {
+      if (error.code === 'auth/cancelled-popup-request') return;
+      if (error.code === 'auth/popup-closed-by-user') {
+        throw new Error('Collegamento con Google annullato.');
+      }
+      if (error.code === 'auth/provider-already-linked') {
+        toast.info('Il tuo account Google è già collegato.');
+        return;
+      }
+      if (error.code === 'auth/credential-already-in-use') {
+        throw new Error('Questo account Google è già associato a un altro profilo.');
+      }
+      if (error.code === 'auth/popup-blocked') {
+        throw new Error('Popup bloccato dal browser. Consenti i popup e riprova.');
+      }
+      throw new Error(error.message || "Impossibile collegare l'account Google.");
+    }
   };
 
   const resetPassword = async (email) => {
@@ -679,6 +816,7 @@ export function LibraryProvider({ children }) {
       numero_recensioni: 0,
       caricato_da: req.richiedente,
       caricato_da_uid: req.richiedente_uid,
+      data_aggiunta: serverTimestamp(),
     });
     await updateDoc(doc(db, 'richieste', reqId), { stato: 'approvato' });
     toast.success(`"${req.dati?.titolo}" aggiunto al catalogo`);
@@ -897,6 +1035,7 @@ export function LibraryProvider({ children }) {
           numero_recensioni: 0,
           caricato_da: r.richiedente,
           caricato_da_uid: r.richiedente_uid,
+          data_aggiunta: serverTimestamp(),
         });
       } else if (r.tipo === 'prestito') {
         await updateDoc(doc(db, 'libri', r.libroId), {
@@ -985,6 +1124,8 @@ export function LibraryProvider({ children }) {
     // actions
     login,
     register,
+    loginWithGoogle,
+    linkGoogleAccount,
     resetPassword,
     resendVerificationEmail,
     logout,

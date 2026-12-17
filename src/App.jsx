@@ -140,7 +140,10 @@ function AppContent() {
                     transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                   >
                     {effectiveTab === 'catalogo' ? (
-                      <CatalogoView onSelectBook={(id) => setSelectedBookId(id)} />
+                      <CatalogoView
+                        onSelectBook={(id) => setSelectedBookId(id)}
+                        onGoLoans={() => handleChangeTab('prestiti')}
+                      />
                     ) : (
                       <Suspense fallback={<TabFallback />}>
                         {effectiveTab === 'prestiti' && (

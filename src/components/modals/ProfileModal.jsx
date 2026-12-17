@@ -20,12 +20,22 @@ import { useTheme, ACCENT_OPTIONS } from '../../hooks/useTheme';
 import { Avatar } from '../Avatar';
 
 export function ProfileModal({ open, onClose, pwa }) {
-  const { user, userData, books, reviews, saveProfile, resendVerificationEmail, wishlist } = useLibrary();
+  const {
+    user,
+    userData,
+    books,
+    reviews,
+    saveProfile,
+    resendVerificationEmail,
+    linkGoogleAccount,
+    wishlist,
+  } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -48,6 +58,8 @@ export function ProfileModal({ open, onClose, pwa }) {
   const myReadCount = userData.libri_letti?.length || 0;
   const myReviewsCount = reviews.filter((r) => r.uid === user.uid).length;
   const myLoansCount = books.filter((b) => b.noleggiato_da_uid === user.uid).length;
+  const myPublishedCount = books.filter((b) => b.caricato_da_uid === user.uid).length;
+  const hasGoogleLinked = Boolean(user.providerData?.some((p) => p.providerId === 'google.com'));
 
   const handleFileChange = (e) => {
     const picked = e.target.files?.[0];
@@ -143,22 +155,26 @@ export function ProfileModal({ open, onClose, pwa }) {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5 text-center">
-              <p className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myLoansCount}</p>
-              <p className="text-[11px] font-medium text-[var(--ink-secondary)]">In prestito</p>
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
+              <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myLoansCount}</p>
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)]">Prestiti</p>
             </div>
-            <div className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5 text-center">
-              <p className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReadCount}</p>
-              <p className="text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-1">
+            <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
+              <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReadCount}</p>
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
                 <BookCheck size={11} /> Letti
               </p>
             </div>
-            <div className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5 text-center">
-              <p className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReviewsCount}</p>
-              <p className="text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-1">
+            <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
+              <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReviewsCount}</p>
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
                 <MessageSquareText size={11} /> Voti
               </p>
+            </div>
+            <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
+              <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myPublishedCount}</p>
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)]">Caricati</p>
             </div>
           </div>
 
@@ -259,6 +275,43 @@ export function ProfileModal({ open, onClose, pwa }) {
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm text-[var(--ink-muted)] text-center cursor-not-allowed"
               />
             </div>
+
+            {/* Google Account Connection */}
+            {hasGoogleLinked ? (
+              <div className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--ink-secondary)]">
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.86z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z" />
+                  <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.37l3.99-3.09z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.63l3.99 3.09c.95-2.85 3.6-4.97 6.72-4.97z" />
+                </svg>
+                <span>Accesso con Google attivo</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={linkingGoogle}
+                onClick={async () => {
+                  setLinkingGoogle(true);
+                  try {
+                    await linkGoogleAccount();
+                  } catch (err) {
+                    toast.error(err.message || "Impossibile collegare l'account Google.");
+                  } finally {
+                    setLinkingGoogle(false);
+                  }
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl bg-[var(--bg-card-solid)] hover:bg-[var(--bg-subtle)] border border-[var(--border-input)] text-xs sm:text-sm font-semibold text-[var(--ink-primary)] transition-colors btn-press disabled:opacity-60"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.86z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z" />
+                  <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.37l3.99-3.09z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.63l3.99 3.09c.95-2.85 3.6-4.97 6.72-4.97z" />
+                </svg>
+                <span>{linkingGoogle ? 'Collegamento...' : 'Collega account Google'}</span>
+              </button>
+            )}
           </div>
 
           {pwa?.isStandalone ? (

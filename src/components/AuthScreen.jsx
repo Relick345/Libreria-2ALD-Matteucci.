@@ -12,21 +12,57 @@ import {
   BookOpen,
   Clock,
   MessageSquareHeart,
+  Check,
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useTheme } from '../hooks/useTheme';
 
+function GoogleLogo({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.86z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.63H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.37l3.99-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.63l3.99 3.09c.95-2.85 3.6-4.97 6.72-4.97z"
+      />
+    </svg>
+  );
+}
+
+function getInitialRememberMe() {
+  try {
+    return localStorage.getItem('libreria_remember_me') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function AuthScreen({ pwa }) {
-  const { login, register, resetPassword } = useLibrary();
+  const { login, register, loginWithGoogle, resetPassword } = useLibrary();
   const { resolvedTheme, toggleQuickTheme } = useTheme();
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'reset'
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(getInitialRememberMe);
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [resetSentTo, setResetSentTo] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const isBusy = loading || googleLoading;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,14 +73,26 @@ export function AuthScreen({ pwa }) {
         const sentTo = await resetPassword(email);
         setResetSentTo(sentTo || email.trim());
       } else if (mode === 'register') {
-        await register(nome, email, password);
+        await register(nome, email, password, rememberMe);
       } else {
-        await login(email, password);
+        await login(email, password, rememberMe);
       }
     } catch (err) {
       setError(err.message || 'Controlla i dati inseriti e riprova.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setError('');
+    setGoogleLoading(true);
+    try {
+      await loginWithGoogle(rememberMe);
+    } catch (err) {
+      setError(err.message || "Impossibile completare l'accesso con Google.");
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -63,7 +111,7 @@ export function AuthScreen({ pwa }) {
         type="button"
         onClick={toggleQuickTheme}
         aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-10 h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
@@ -95,7 +143,7 @@ export function AuthScreen({ pwa }) {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-        className="relative z-10 w-full max-w-[400px] sm:max-w-[420px] lg:max-w-[860px]"
+        className="relative z-10 w-full max-w-[400px] sm:max-w-[430px] lg:max-w-[880px]"
       >
         <div className="surface-card overflow-hidden backdrop-blur-md lg:grid lg:grid-cols-12">
           {/* Desktop Editorial Showcase Panel */}
@@ -141,7 +189,7 @@ export function AuthScreen({ pwa }) {
                   <div>
                     <p className="text-xs font-bold text-[var(--ink-primary)]">Catalogo aggiornato in tempo reale</p>
                     <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
-                      Vedi subito quali titoli sono disponibili o già in lettura.
+                      Vedi subito chi ha portato ogni libro e quali titoli sono disponibili.
                     </p>
                   </div>
                 </div>
@@ -171,7 +219,7 @@ export function AuthScreen({ pwa }) {
             </div>
 
             <p className="text-[11px] font-medium text-[var(--ink-muted)] pt-6 border-t border-[var(--border-subtle)]">
-              Accesso riservato con email reale verificata.
+              Accesso rapido con Google o con la tua email verificata.
             </p>
           </aside>
 
@@ -218,196 +266,247 @@ export function AuthScreen({ pwa }) {
                   ? 'Inserisci l’email con cui ti sei registrato in classe'
                   : mode === 'login'
                   ? 'Bentornato nella libreria 2ALD'
-                  : 'Registrati con la tua email per iniziare a prendere libri'}
+                  : 'Iscriviti con Google o con la tua email in pochi secondi'}
               </p>
             </div>
 
-          {mode !== 'reset' ? (
-            <div className="grid grid-cols-2 p-1 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] mb-4 sm:mb-6 relative">
-              {['login', 'register'].map((item) => {
-                const active = mode === item;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => {
-                      setMode(item);
-                      setError('');
-                      setResetSentTo('');
-                    }}
-                    className={`relative z-10 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
-                      active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="auth-mode-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-lg sm:rounded-xl shadow-xs -z-10"
-                      />
-                    )}
-                    {item === 'login' ? 'Accedi' : 'Registrati'}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError('');
-                  setResetSentTo('');
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-soft-text)] hover:underline"
-              >
-                <ArrowLeft size={14} strokeWidth={2} />
-                <span>Torna ad Accedi</span>
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
-            <AnimatePresence initial={false}>
-              {mode === 'register' && (
-                <motion.div
-                  key="nome-field"
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            {mode !== 'reset' ? (
+              <div className="grid grid-cols-2 p-1 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] mb-4 sm:mb-5 relative">
+                {['login', 'register'].map((item) => {
+                  const active = mode === item;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => {
+                        setMode(item);
+                        setError('');
+                        setResetSentTo('');
+                      }}
+                      className={`relative z-10 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
+                        active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="auth-mode-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-lg sm:rounded-xl shadow-xs -z-10"
+                        />
+                      )}
+                      {item === 'login' ? 'Accedi' : 'Iscriviti'}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setResetSentTo('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-soft-text)] hover:underline"
                 >
-                  <label htmlFor="auth-nome" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
-                    Nome e Cognome
-                  </label>
-                  <input
-                    id="auth-nome"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Es. Giulia Rossi"
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    required
-                    className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {mode === 'reset' && (
-              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed bg-[var(--bg-subtle)] rounded-xl p-3">
-                Inserisci la tua email reale registrata: ti manderemo subito il link per scegliere una nuova password.
-              </p>
+                  <ArrowLeft size={14} strokeWidth={2} />
+                  <span>Torna ad Accedi</span>
+                </button>
+              </div>
             )}
 
-            <div>
-              <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
-                Email
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                placeholder="nome@gmail.com"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (resetSentTo) setResetSentTo('');
-                }}
-                required
-                className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
-              />
-            </div>
-
+            {/* Google Sign-In / Sign-Up CTA (available on both Accedi and Iscriviti) */}
             {mode !== 'reset' && (
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="auth-password" className="text-xs font-semibold text-[var(--ink-secondary)]">
-                    Password
-                  </label>
-                  {mode === 'login' && (
-                    <button
-                      type="button"
-                      onClick={openResetMode}
-                      className="text-[11px] sm:text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
-                    >
-                      Password dimenticata?
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <input
-                    id="auth-password"
-                    type={showPwd ? 'text' : 'password'}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder="Minimo 6 caratteri"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className="w-full rounded-xl sm:rounded-2xl field-input pl-3.5 pr-11 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwd((v) => !v)}
-                    aria-label={showPwd ? 'Nascondi password' : 'Mostra password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)]"
-                  >
-                    {showPwd ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
-                  </button>
+              <div className="mb-4">
+                <motion.button
+                  type="button"
+                  disabled={isBusy}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={handleGoogleAuth}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] border border-[var(--border-input)] shadow-xs disabled:opacity-60 font-semibold text-sm sm:text-[15px] transition-colors"
+                >
+                  <GoogleLogo size={18} />
+                  <span>
+                    {googleLoading
+                      ? 'Connessione con Google...'
+                      : mode === 'register'
+                      ? 'Iscriviti con Google'
+                      : 'Continua con Google'}
+                  </span>
+                </motion.button>
+
+                <div className="relative my-3.5 sm:my-4 flex items-center">
+                  <div className="flex-1 border-t border-[var(--border-subtle)]" />
+                  <span className="px-3 text-[11px] font-semibold text-[var(--ink-muted)]">
+                    oppure con email
+                  </span>
+                  <div className="flex-1 border-t border-[var(--border-subtle)]" />
                 </div>
               </div>
             )}
 
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                role="alert"
-                className="rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] px-3 py-2 text-xs font-semibold leading-relaxed"
-              >
-                {error}
-              </motion.div>
-            )}
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5">
+              <AnimatePresence initial={false}>
+                {mode === 'register' && (
+                  <motion.div
+                    key="nome-field"
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <label htmlFor="auth-nome" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                      Nome e Cognome
+                    </label>
+                    <input
+                      id="auth-nome"
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Es. Giulia Rossi"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      required
+                      className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-            {mode === 'reset' && resetSentTo && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                role="status"
-                className="rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] px-3 py-2.5 text-xs font-semibold leading-relaxed flex items-start gap-2"
+              {mode === 'reset' && (
+                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed bg-[var(--bg-subtle)] rounded-xl p-3">
+                  Inserisci la tua email reale registrata: ti manderemo subito il link per scegliere una nuova password.
+                </p>
+              )}
+
+              <div>
+                <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                  Email
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="nome@gmail.com"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (resetSentTo) setResetSentTo('');
+                  }}
+                  required
+                  className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                />
+              </div>
+
+              {mode !== 'reset' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="auth-password" className="text-xs font-semibold text-[var(--ink-secondary)]">
+                      Password
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={openResetMode}
+                        className="text-[11px] sm:text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
+                      >
+                        Password dimenticata?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPwd ? 'text' : 'password'}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      placeholder="Minimo 6 caratteri"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      className="w-full rounded-xl sm:rounded-2xl field-input pl-3.5 pr-11 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((v) => !v)}
+                      aria-label={showPwd ? 'Nascondi password' : 'Mostra password'}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)]"
+                    >
+                      {showPwd ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode !== 'reset' && (
+                <label className="flex items-center gap-2.5 pt-0.5 cursor-pointer select-none group">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={rememberMe}
+                    onClick={() => setRememberMe((v) => !v)}
+                    className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors shrink-0 ${
+                      rememberMe
+                        ? 'bg-[var(--brand)] text-white shadow-xs'
+                        : 'bg-[var(--bg-input)] border border-[var(--border-input)] text-transparent'
+                    }`}
+                  >
+                    <Check size={13} strokeWidth={3} />
+                  </button>
+                  <span className="text-xs font-medium text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)] transition-colors">
+                    Ricordami su questo dispositivo
+                  </span>
+                </label>
+              )}
+
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  role="alert"
+                  className="rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] px-3 py-2 text-xs font-semibold leading-relaxed"
+                >
+                  {error}
+                </motion.div>
+              )}
+
+              {mode === 'reset' && resetSentTo && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  role="status"
+                  className="rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] px-3 py-2.5 text-xs font-semibold leading-relaxed flex items-start gap-2"
+                >
+                  <MailCheck size={16} strokeWidth={2} className="shrink-0 mt-0.5" />
+                  <span>
+                    Link di recupero inviato a <strong>{resetSentTo}</strong>. Controlla anche la cartella Spam o Posta indesiderata.
+                  </span>
+                </motion.div>
+              )}
+
+              <motion.button
+                type="submit"
+                disabled={isBusy}
+                whileTap={{ scale: 0.97 }}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
               >
-                <MailCheck size={16} strokeWidth={2} className="shrink-0 mt-0.5" />
                 <span>
-                  Link di recupero inviato a <strong>{resetSentTo}</strong>. Controlla anche la cartella Spam o Posta indesiderata.
-                </span>
-              </motion.div>
-            )}
-
-            <motion.button
-              type="submit"
-              disabled={loading}
-              whileTap={{ scale: 0.97 }}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
-            >
-              <span>
-                {loading
-                  ? mode === 'reset'
-                    ? 'Invio email...'
+                  {loading
+                    ? mode === 'reset'
+                      ? 'Invio email...'
+                      : mode === 'register'
+                      ? 'Verifica email...'
+                      : 'Attendere...'
+                    : mode === 'reset'
+                    ? 'Invia email di recupero'
                     : mode === 'register'
-                    ? 'Verifica email...'
-                    : 'Attendere...'
-                  : mode === 'reset'
-                  ? 'Invia email di recupero'
-                  : mode === 'register'
-                  ? 'Crea account'
-                  : 'Entra in libreria'}
-              </span>
-              {!loading && <ArrowRight size={16} strokeWidth={2} />}
-            </motion.button>
-          </form>
+                    ? 'Crea account'
+                    : 'Entra in libreria'}
+                </span>
+                {!loading && <ArrowRight size={16} strokeWidth={2} />}
+              </motion.button>
+            </form>
           </div>
         </div>
 
@@ -420,13 +519,10 @@ export function AuthScreen({ pwa }) {
               onClick={pwa.triggerInstall}
               className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
             >
-              {pwa.canPromptNative && (
-                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
-              )}
               <Download size={13} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
               <span>{pwa.canPromptNative ? "Installa l'app" : 'Aggiungi alla Home'}</span>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[10px] font-bold">
-                {pwa.deviceInfo?.osLabel} · {pwa.deviceInfo?.browserLabel}
+              <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                · {pwa.deviceInfo?.osLabel}
               </span>
             </motion.button>
           </div>
