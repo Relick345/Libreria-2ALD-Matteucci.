@@ -31,7 +31,7 @@ import {
   getDocs,
   runTransaction,
 } from '../lib/firebase';
-import { notifyPushEvent, registerLoanReminder } from '../lib/notifications';
+import { notifyPushEvent, registerLoanReminder, cancelLoanReminder } from '../lib/notifications';
 import {
   DAY_MS,
   normalizeText,
@@ -102,9 +102,10 @@ export function LibraryProvider({ children }) {
   const isGod = userData?.ruolo === 'god';
   const isAdmin = userData?.ruolo === 'admin' || isGod;
 
-  // Live clock every 15s for loan countdowns
+  // Live clock every 60s for loan countdowns (la granularita' mostrata
+  // e' in giorni/ore: 15s svegliava solo render inutili)
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 15_000);
+    const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
 
@@ -388,10 +389,18 @@ export function LibraryProvider({ children }) {
     return map;
   }, [users]);
 
+  // lastActive serve a sapere "visto di recente": una scrittura ogni
+  // cambio tab era spreco Firestore. Massimo 1 scrittura ogni 5 minuti
+  // per utente (il ref si azzera al cambio account).
+  const lastTouchRef = useRef({ uid: null, at: 0 });
   const touchActive = useCallback(() => {
-    if (user) {
-      updateDoc(doc(db, 'utenti', user.uid), { lastActive: serverTimestamp() }).catch(() => {});
+    if (!user) return;
+    const nowMs = Date.now();
+    if (lastTouchRef.current.uid === user.uid && nowMs - lastTouchRef.current.at < 5 * 60_000) {
+      return;
     }
+    lastTouchRef.current = { uid: user.uid, at: nowMs };
+    updateDoc(doc(db, 'utenti', user.uid), { lastActive: serverTimestamp() }).catch(() => {});
   }, [user]);
 
   // --- AUTH ACTIONS ---
@@ -1207,6 +1216,8 @@ export function LibraryProvider({ children }) {
       noleggiato_da_uid: null,
       scadenza: null,
     });
+    // Niente promemoria "scade domani" per un libro gia' restituito.
+    cancelLoanReminder({ uid: b?.noleggiato_da_uid, bookId: libroId });
     // Avvisa solo il primo in coda (per data di iscrizione): gli altri
     // riceveranno l'avviso quando toccherà a loro, niente corse ingiuste.
     const primoInCoda = sortedWaitlistForBook(waitlist, libroId).find((w) => w.richiedente_uid);
@@ -1227,9 +1238,20 @@ export function LibraryProvider({ children }) {
     const g = parseInt(giorni, 10);
     if (!b || Number.isNaN(g) || g === 0) return;
     const baseTime = b.scadenza || Date.now();
+    const nuovaScadenza = baseTime + g * DAY_MS;
     await updateDoc(doc(db, 'libri', libroId), {
-      scadenza: baseTime + g * DAY_MS,
+      scadenza: nuovaScadenza,
     });
+    // /reminders sostituisce il promemoria stesso uid+libro e azzera i
+    // flag "gia' inviato": il promemoria segue la nuova scadenza.
+    if (b.noleggiato_da_uid) {
+      registerLoanReminder({
+        uid: b.noleggiato_da_uid,
+        titolo: b.titolo || 'Il libro',
+        scadenza: nuovaScadenza,
+        bookId: libroId,
+      });
+    }
     toast.success(g > 0 ? `Prestito esteso di ${g} giorni` : `Prestito ridotto di ${Math.abs(g)} giorni`);
   };
 

@@ -36,7 +36,13 @@ Niente Firebase Cloud Functions, niente piano Blaze, niente carta.
   prestito e proroga approvati/rifiutati, proposta approvata/rifiutata,
   libro restituito → avviso a chi è in coda.
 - `POST /reminders` + Cron giornaliero 06:00 UTC: "scade domani /
-  scade oggi" per i prestiti approvati.
+  scade oggi" per i prestiti approvati. La proroga admin aggiorna il
+  promemoria con la nuova scadenza (stesso endpoint).
+- `POST /reminders/cancel` (solo admin/god): cancella il promemoria
+  alla restituzione. **Richiede un redeploy del Worker**
+  (`cd worker && wrangler deploy`): finché il Worker online è la
+  versione precedente, la cancellazione riceve 404 e un promemoria
+  già registrato potrebbe ancora arrivare una volta.
 - Subscription morte (404/410) ripulite in automatico. CORS limitato
   all'origine del sito. Rate limit basilare.
 
@@ -96,7 +102,8 @@ Finché i passi 5–8 non sono fatti, l'app mostra onestamente
 
 - La chiave privata VAPID esiste solo come secret del Worker.
 - Ogni richiesta richiede un Firebase ID token valido del progetto
-  `libreria-2ald`; `/notify` e `/reminders` richiedono ruolo
+  `libreria-2ald`; `/notify`, `/reminders` e `/reminders/cancel`
+  richiedono ruolo
   admin/god verificato su Firestore.
 - Le subscription (endpoint + chiavi pubbliche del dispositivo) stanno
   in KV, non nel profilo Firestore leggibile dalla classe.

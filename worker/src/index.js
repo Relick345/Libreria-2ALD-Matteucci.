@@ -9,6 +9,7 @@
 // - POST /unsubscribe  (utente autenticato) rimuove la sua subscription
 // - POST /notify       (solo admin/god) invia push a uid destinatari
 // - POST /reminders    (solo admin/god) registra promemoria scadenza
+// - POST /reminders/cancel (solo admin/god) cancella promemoria (restituzione)
 // - Cron giornaliero: "scade domani / scade oggi" + pulizia
 //
 // Autenticazione: Firebase ID token (JWT RS256 di Google) verificato
@@ -285,7 +286,7 @@ export default {
       return json(request, env, 200, { ok: true, devices: remaining.length });
     }
 
-    if (url.pathname === '/notify' || url.pathname === '/reminders') {
+    if (url.pathname === '/notify' || url.pathname === '/reminders' || url.pathname === '/reminders/cancel') {
       if (rateLimited(`admin:${auth.uid}`, 60, 60 * 1000)) {
         return json(request, env, 429, { error: 'rate_limited' });
       }
@@ -313,6 +314,26 @@ export default {
           sent += result.sent;
         }
         return json(request, env, 200, { ok: true, sent });
+      }
+
+      if (url.pathname === '/reminders/cancel') {
+        // Libro restituito: via il promemoria, niente "scade domani"
+        // per un prestito gia' chiuso. uid facoltativo: se manca,
+        // cancella ogni promemoria di quel libro (solo admin comunque).
+        const { uid, bookId } = body || {};
+        if (typeof bookId !== 'string' || !bookId) {
+          return json(request, env, 400, { error: 'bad_reminder_cancel' });
+        }
+        const reminders = await loadReminders(env);
+        const kept = reminders.filter(
+          (r) => !(r.bookId === bookId && (!uid || r.uid === uid))
+        );
+        const removed = reminders.length - kept.length;
+        if (removed > 0) {
+          if (kept.length === 0) await env.PUSH_KV.delete('reminders');
+          else await env.PUSH_KV.put('reminders', JSON.stringify(kept));
+        }
+        return json(request, env, 200, { ok: true, removed });
       }
 
       // /reminders: registra/aggiorna il promemoria di un prestito.

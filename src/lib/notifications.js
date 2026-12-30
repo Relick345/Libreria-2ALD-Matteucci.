@@ -26,6 +26,31 @@ export function hasLocalNotificationToken() {
   }
 }
 
+/**
+ * Verifica REALE della subscription su questo dispositivo (il flag
+ * locale da solo puo' mentire: permesso revocato, subscription
+ * cancellata dal browser). Se la subscription non c'e' piu', ripulisce
+ * anche il flag locale. Non registra il SW se non c'e' gia'.
+ */
+export async function hasActivePushSubscription() {
+  if (!hasPushApis() || Notification.permission !== 'granted') return false;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = registration
+      ? await registration.pushManager.getSubscription()
+      : null;
+    if (!subscription) {
+      try {
+        window.localStorage.removeItem(LOCAL_DEVICE_KEY);
+      } catch {}
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isPushConfigured() {
   return (
     typeof PUSH_WORKER_URL === 'string' &&
@@ -75,15 +100,11 @@ export function getNotificationState({ isDemo = false } = {}) {
   return Notification.permission;
 }
 
-function dispatchNavigate(detail) {
-  window.dispatchEvent(new CustomEvent('libreria:navigate', { detail }));
-}
-
 async function registerServiceWorker() {
   // Percorso RELATIVO alla base dell'app: su GitHub Pages l'app vive in
   // una sottocartella (/Libreria-2ALD-Matteucci./).
   const base = import.meta.env.BASE_URL || './';
-  return navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
+  return navigator.serviceWorker.register(`${base}sw.js`, { scope: base, updateViaCache: 'none' });
 }
 
 function urlBase64ToUint8Array(base64String) {
@@ -100,18 +121,41 @@ async function workerPost(path, body) {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Devi essere connesso.');
   const idToken = await currentUser.getIdToken();
-  const res = await fetch(`${PUSH_WORKER_URL.trim().replace(/\/$/, '')}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify(body),
-  });
+  // Timeout 10s: senza, una rete appesa lasciava il pulsante "Attiva"
+  // in caricamento per sempre (e le fire-and-forget appese).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  let res;
+  try {
+    res = await fetch(`${PUSH_WORKER_URL.trim().replace(/\/$/, '')}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Server notifiche: nessuna risposta entro 10 secondi, riprova.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     throw new Error(`Server notifiche: errore ${res.status}.`);
   }
   return res.json().catch(() => ({}));
+}
+
+function sameApplicationServerKey(subscription, desiredKey) {
+  const existing = subscription.options?.applicationServerKey;
+  if (!existing) return false;
+  const bytes = new Uint8Array(existing);
+  if (bytes.length !== desiredKey.length) return false;
+  return bytes.every((b, i) => b === desiredKey[i]);
 }
 
 /**
@@ -146,11 +190,18 @@ export async function enableNotifications(uid) {
 
   const registration = await registerServiceWorker();
   await navigator.serviceWorker.ready;
+  const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY.trim());
   let subscription = await registration.pushManager.getSubscription();
+  if (subscription && !sameApplicationServerKey(subscription, applicationServerKey)) {
+    // Subscription creata con una VAPID diversa (chiave ruotata): il
+    // Worker non potrebbe mai inviarle push valide. Via e rifatta.
+    await subscription.unsubscribe().catch(() => {});
+    subscription = null;
+  }
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY.trim()),
+      applicationServerKey,
     });
   }
   // La subscription vive nel Worker (KV), non in Firestore: nessun
@@ -170,7 +221,6 @@ export async function enableNotifications(uid) {
   try {
     window.localStorage.setItem(LOCAL_DEVICE_KEY, '1');
   } catch {}
-  initForegroundNotifications();
   return subscription;
 }
 
@@ -229,22 +279,17 @@ export function registerLoanReminder({ uid, titolo, scadenza, bookId }) {
   workerPost('/reminders', { uid, titolo, scadenza, bookId }).catch(() => {});
 }
 
-let bridgeStarted = false;
-
 /**
- * Ponte per i click sulle notifiche di sistema (postMessage dal
- * service worker) -> evento 'libreria:navigate' {tab, bookId} che
- * App.jsx ascolta. Le push a app aperta le mostra comunque il service
- * worker come notifiche di sistema: nessun toast duplicato.
+ * Cancella il promemoria di un libro restituito. Fire-and-forget.
+ * NOTA: richiede il Worker aggiornato con POST /reminders/cancel
+ * (worker/src/index.js): finche' il Worker non viene rideployato la
+ * chiamata riceve 404 e viene ignorata, quindi un promemoria gia'
+ * registrato potrebbe ancora arrivare una volta.
  */
-export function initForegroundNotifications() {
-  if (typeof window === 'undefined') return;
-  if (!bridgeStarted && 'serviceWorker' in navigator) {
-    bridgeStarted = true;
-    navigator.serviceWorker.addEventListener('message', (event) => {
-      if (event.data?.type === 'LIBRERIA_NAVIGATE') {
-        dispatchNavigate({ tab: event.data.tab, bookId: event.data.bookId });
-      }
-    });
-  }
+export function cancelLoanReminder({ uid, bookId }) {
+  if (!isPushConfigured() || !bookId) return;
+  workerPost('/reminders/cancel', { uid: uid || '', bookId }).catch(() => {});
 }
+
+// Click su notifica con app aperta: il service worker manda un
+// postMessage LIBRERIA_NAVIGATE e App.jsx e' l'UNICO listener.

@@ -4,16 +4,14 @@ import { LibraryContext } from '../hooks/useLibrary';
 
 /**
  * Modalita' DEMO per anteprima locale: attiva solo con ?demo=1 nell'URL.
- * Dati finti in memoria, nessuna chiamata a Firebase, nessuna scrittura.
+ * Questo provider usa solo dati finti in memoria e non scrive nulla su
+ * Firebase. ONESTA': non e' isolamento totale dal bundle — App importa
+ * comunque il LibraryProvider vero (e quindi l'SDK Firebase, che si
+ * inizializza a import) e le copertine demo arrivano da
+ * covers.openlibrary.org. Il provider demo in se' e' caricato lazy
+ * (vedi App.jsx), quindi i dati finti non pesano sul chunk principale.
  * Di default (senza ?demo=1) l'app usa il LibraryProvider vero.
  */
-export function isDemoMode() {
-  try {
-    return new URLSearchParams(window.location.search).get('demo') === '1';
-  } catch {
-    return false;
-  }
-}
 
 const DAY = 86_400_000;
 // Tutte le date demo sono relative a oggi (mai date fisse nel futuro/passato):
@@ -80,7 +78,7 @@ export function DemoLibraryProvider({ children }) {
   const [chaosEvent, setChaosEvent] = useState(null);
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 15_000);
+    const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
 

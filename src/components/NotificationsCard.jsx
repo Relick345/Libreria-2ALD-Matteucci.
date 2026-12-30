@@ -5,8 +5,8 @@ import {
   getNotificationState,
   enableNotifications,
   disableNotifications,
-  initForegroundNotifications,
   hasLocalNotificationToken,
+  hasActivePushSubscription,
 } from '../lib/notifications';
 
 /**
@@ -28,8 +28,24 @@ export function NotificationsCard({ uid, isDemo = false, notificheAttive = false
     setActive(Boolean(notificheAttive) && hasLocalNotificationToken());
   }, [isDemo, notificheAttive]);
 
+  // Riverifica REALE al mount: il flag locale puo' dire "attive" mentre
+  // la subscription e' stata revocata/cancellata dal browser. Se non
+  // c'e' piu', la card torna a proporre l'attivazione.
   useEffect(() => {
-    if (!isDemo) initForegroundNotifications();
+    if (isDemo) return undefined;
+    let cancelled = false;
+    hasActivePushSubscription()
+      .then((hasSub) => {
+        if (cancelled) return;
+        setState(getNotificationState({ isDemo }));
+        setActive(hasSub && (Boolean(notificheAttive) || hasLocalNotificationToken()));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // Solo al mount: notificheAttive letto una volta di proposito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemo]);
 
   const refresh = () => setState(getNotificationState({ isDemo }));

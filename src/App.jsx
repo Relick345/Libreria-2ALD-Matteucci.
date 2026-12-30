@@ -2,7 +2,13 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
-import { DemoLibraryProvider, isDemoMode } from './demo/DemoLibrary';
+import { isDemoMode } from './demo/isDemoMode';
+
+// Provider demo lazy: i dati finti stanno in un chunk separato,
+// scaricato solo con ?demo=1.
+const DemoLibraryProvider = lazy(() =>
+  import('./demo/DemoLibrary').then((m) => ({ default: m.DemoLibraryProvider }))
+);
 import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { ConfirmProvider } from './components/ConfirmDialog';
@@ -11,7 +17,6 @@ import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
-import { initForegroundNotifications } from './lib/notifications';
 
 const PrestitiView = lazy(() => import('./components/PrestitiView').then((m) => ({ default: m.PrestitiView })));
 const SocialView = lazy(() => import('./components/SocialView').then((m) => ({ default: m.SocialView })));
@@ -119,8 +124,9 @@ function AppContent() {
     [touchActive]
   );
 
-  // Navigazione da notifica con app gia' aperta: evento custom in pagina
-  // e messaggio dal service worker (type LIBRERIA_NAVIGATE).
+  // Navigazione da notifica con app gia' aperta: messaggio dal service
+  // worker (type LIBRERIA_NAVIGATE), unico listener. L'evento custom
+  // 'libreria:navigate' resta accettato per compatibilita'.
   useEffect(() => {
     const navigate = (detail) => {
       if (!detail || typeof detail !== 'object') return;
@@ -142,12 +148,9 @@ function AppContent() {
     };
   }, [handleChangeTab]);
 
-  // Toast per push ricevute con app aperta. Sicura da chiamare sempre:
-  // se VAPID manca o il permesso non e' concesso non fa nulla (niente
-  // promesse finte). Le push ad app chiusa passano dal service worker.
-  useEffect(() => {
-    if (user) initForegroundNotifications();
-  }, [user]);
+  // Le push ad app aperta le mostra il service worker come notifiche
+  // di sistema; il click arriva qui come messaggio SW LIBRERIA_NAVIGATE
+  // (unico listener, sopra: niente bridge duplicato in notifications.js).
 
   return (
     <>
@@ -344,11 +347,21 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         {isDemoMode() ? (
-          <DemoLibraryProvider>
-            <ConfirmProvider>
-              <AppContent />
-            </ConfirmProvider>
-          </DemoLibraryProvider>
+          <Suspense
+            fallback={
+              <div className="min-h-[100dvh] flex items-center justify-center bg-[var(--bg-ground)]">
+                <p className="font-display text-sm font-semibold text-[var(--ink-secondary)]">
+                  Apertura anteprima demo...
+                </p>
+              </div>
+            }
+          >
+            <DemoLibraryProvider>
+              <ConfirmProvider>
+                <AppContent />
+              </ConfirmProvider>
+            </DemoLibraryProvider>
+          </Suspense>
         ) : (
         <LibraryProvider>
           <ConfirmProvider>

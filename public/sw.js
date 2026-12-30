@@ -1,11 +1,15 @@
-const CACHE_NAME = 'libreria-2ald-v15';
+const CACHE_NAME = 'libreria-2ald-v16';
+// Tetto per gli asset hashati (/assets/*): oltre, via i piu' vecchi,
+// cosi' i deploy successivi non accumulano chunk morti all'infinito.
+const MAX_ASSET_ENTRIES = 80;
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-192.png'
+  // icon-512 fuori dal precache: serve solo all'installazione, il
+  // browser la scarica dal manifest quando serve.
 ];
 
 self.addEventListener('install', (event) => {
@@ -22,6 +26,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function trimAssetCache(cache) {
+  const keys = await cache.keys();
+  const assets = keys.filter((req) => new URL(req.url).pathname.includes('/assets/'));
+  // cache.keys() e' in ordine di inserimento: i primi sono i piu' vecchi.
+  const excess = assets.length - MAX_ASSET_ENTRIES;
+  if (excess > 0) {
+    await Promise.all(assets.slice(0, excess).map((req) => cache.delete(req)));
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -34,12 +48,40 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((res) => {
           if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            // Copia sotto la URL richiesta E sotto ./index.html: offline
+            // il fallback trova la shell anche se la navigazione era
+            // verso './' o una URL con query (?tab=...).
+            const copyForRequest = res.clone();
+            const copyForIndex = res.clone();
+            caches.open(CACHE_NAME).then((cache) =>
+              Promise.all([
+                cache.put(request, copyForRequest),
+                cache.put('./index.html', copyForIndex),
+              ])
+            );
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(async () => (await caches.match('./')) || caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Asset hashati Vite (/assets/*): immutabili per nome, cache-first
+  // puro (niente revalidazione a ogni visita) con tetto sulle entry.
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(
+      caches.match(request).then(async (cached) => {
+        if (cached) return cached;
+        const res = await fetch(request);
+        if (res.ok) {
+          const copy = res.clone();
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, copy);
+          await trimAssetCache(cache);
+        }
+        return res;
+      })
     );
     return;
   }
