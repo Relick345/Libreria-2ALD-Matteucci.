@@ -3,11 +3,11 @@ import { motion } from 'motion/react';
 import { Search, Sparkles, Upload, Check, AlertCircle, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { fetchItalianSynopsis, searchItalianBooks } from '../lib/utils';
+import { fetchItalianSynopsis, normalizeText, searchItalianBooks } from '../lib/utils';
 import { BookAuraStage, BookCover } from './BookCover';
 
 export function ProponiView() {
-  const { inviaProposta } = useLibrary();
+  const { inviaProposta, books } = useLibrary();
 
   const [queryText, setQueryText] = useState('');
   const [results, setResults] = useState([]);
@@ -17,6 +17,7 @@ export function ProponiView() {
   const [titolo, setTitolo] = useState('');
   const [autore, setAutore] = useState('');
   const [anno, setAnno] = useState('');
+  const [genere, setGenere] = useState('');
   const [trama, setTrama] = useState('');
   const [urlCopertina, setUrlCopertina] = useState('');
   const [file, setFile] = useState(null);
@@ -57,6 +58,7 @@ export function ProponiView() {
     setTitolo(item.title);
     setAutore(item.author);
     setAnno(item.year);
+    if (item.genre) setGenere(item.genre);
     if (item.coverUrl) {
       setUrlCopertina(item.coverUrl);
       setFile(null);
@@ -123,12 +125,14 @@ export function ProponiView() {
         autore,
         data_pubblicazione: anno,
         trama,
+        genere,
         file,
         url_copertina: urlCopertina,
       });
       setTitolo('');
       setAutore('');
       setAnno('');
+      setGenere('');
       setTrama('');
       setUrlCopertina('');
       setFile(null);
@@ -141,6 +145,14 @@ export function ProponiView() {
   };
 
   const coverPreview = filePreview || urlCopertina;
+  const duplicatoInCatalogo =
+    titolo.trim() && autore.trim()
+      ? (books || []).find(
+          (b) =>
+            normalizeText(b.titolo) === normalizeText(titolo) &&
+            normalizeText(b.autore) === normalizeText(autore)
+        )
+      : null;
 
   return (
     <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
@@ -293,6 +305,26 @@ export function ProponiView() {
                 />
               </div>
             </div>
+
+            <div>
+              <label htmlFor="prop-genere" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                Genere
+              </label>
+              <input
+                id="prop-genere"
+                type="text"
+                value={genere}
+                onChange={(e) => setGenere(e.target.value)}
+                placeholder="Es. Fantasy, Giallo, Romanzo…"
+                className="w-full rounded-xl sm:rounded-2xl field-input px-3 sm:px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+              />
+            </div>
+            {duplicatoInCatalogo && (
+              <p role="alert" className="text-xs sm:text-sm font-semibold text-[var(--warn-text)] bg-[var(--warn-soft)] rounded-xl px-3 py-2.5">
+                «{duplicatoInCatalogo.titolo}» di {duplicatoInCatalogo.autore} è già in catalogo:
+                cercalo lì invece di proporlo di nuovo.
+              </p>
+            )}
           </div>
         </div>
 
@@ -349,7 +381,7 @@ export function ProponiView() {
 
         <motion.button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || Boolean(duplicatoInCatalogo)}
           whileTap={{ scale: 0.98 }}
           className="w-full py-3 rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
         >

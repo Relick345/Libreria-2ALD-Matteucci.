@@ -1,7 +1,8 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
+import { DemoLibraryProvider, isDemoMode } from './demo/DemoLibrary';
 import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { ConfirmProvider } from './components/ConfirmDialog';
@@ -10,6 +11,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
+import { initForegroundNotifications } from './lib/notifications';
 
 const PrestitiView = lazy(() => import('./components/PrestitiView').then((m) => ({ default: m.PrestitiView })));
 const SocialView = lazy(() => import('./components/SocialView').then((m) => ({ default: m.SocialView })));
@@ -26,10 +28,25 @@ const SguardoDivinoModal = lazy(() =>
   import('./components/modals/GodModals').then((m) => ({ default: m.SguardoDivinoModal }))
 );
 
+const TAB_ORDER = ['catalogo', 'prestiti', 'recensioni', 'proponi', 'admin', 'god'];
+const validTab = (t) => (TAB_ORDER.includes(t) ? t : null);
+const validBookId = (id) =>
+  typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null;
+
 function TabFallback() {
   return (
-    <div className="surface-card p-8 text-center text-xs font-semibold text-[var(--ink-muted)]">
-      Caricamento sezione...
+    <div role="status" aria-label="Caricamento sezione" className="space-y-3 sm:space-y-5">
+      <div className="skeleton skeleton-line w-44 max-w-[60%]" />
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="surface-card p-3 sm:p-4 space-y-2.5">
+            <div className="skeleton skeleton-cover w-20 sm:w-24 mx-auto" />
+            <div className="skeleton skeleton-line w-4/5" />
+            <div className="skeleton skeleton-line w-3/5" />
+            <div className="skeleton h-10 rounded-xl" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -39,9 +56,19 @@ function AppContent() {
   const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
 
-  const [tab, setTab] = useState('catalogo');
-  const [selectedBookId, setSelectedBookId] = useState(null);
-  const [profileOpen, setProfileOpen] = useState(false);
+  // Deep link (anche fuori demo, es. da notifica): ?tab=prestiti&book=<id>,
+  // entrambi validati; tab admin/god restano comunque protette dai ruoli sotto.
+  const [tab, setTab] = useState(
+    () => validTab(new URLSearchParams(window.location.search).get('tab')) || 'catalogo'
+  );
+  const [selectedBookId, setSelectedBookId] = useState(() =>
+    validBookId(new URLSearchParams(window.location.search).get('book'))
+  );
+  const [tabDirection, setTabDirection] = useState(1);
+  const tabRef = useRef(tab);
+  const [profileOpen, setProfileOpen] = useState(
+    () => isDemoMode() && new URLSearchParams(window.location.search).get('profile') === '1'
+  );
   const [reviewBookId, setReviewBookId] = useState(null);
   const [replyTarget, setReplyTarget] = useState(null);
   const [editBookId, setEditBookId] = useState(null);
@@ -49,6 +76,7 @@ function AppContent() {
   const [sguardoUid, setSguardoUid] = useState(null);
 
   useEffect(() => {
+    tabRef.current = tab;
     if (tab === 'admin' && !isAdmin) setTab('catalogo');
     if (tab === 'god' && !isGod) setTab('catalogo');
   }, [tab, isAdmin, isGod]);
@@ -75,20 +103,72 @@ function AppContent() {
     };
   }, [pwa.deviceInfo.isAppleMobile, pwa.deviceInfo.os]);
 
-  const handleChangeTab = (nextTab) => {
-    setTab(nextTab);
-    touchActive();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleChangeTab = useCallback(
+    (nextTab) => {
+      const target = validTab(nextTab);
+      if (!target) return;
+      const from = TAB_ORDER.indexOf(tabRef.current);
+      const to = TAB_ORDER.indexOf(target);
+      if (to !== from) setTabDirection(to > from ? 1 : -1);
+      tabRef.current = target;
+      setTab(target);
+      touchActive();
+      // Istantaneo: lo smooth combatteva con la transizione direzionale.
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    },
+    [touchActive]
+  );
+
+  // Navigazione da notifica con app gia' aperta: evento custom in pagina
+  // e messaggio dal service worker (type LIBRERIA_NAVIGATE).
+  useEffect(() => {
+    const navigate = (detail) => {
+      if (!detail || typeof detail !== 'object') return;
+      const targetTab = validTab(detail.tab);
+      const bookId = validBookId(detail.bookId ?? detail.book);
+      if (targetTab) handleChangeTab(targetTab);
+      if (bookId) setSelectedBookId(bookId);
+    };
+    const onCustom = (e) => navigate(e.detail);
+    const onSwMessage = (e) => {
+      const data = e.data;
+      if (data?.type === 'LIBRERIA_NAVIGATE') navigate(data.detail || data.payload || data);
+    };
+    window.addEventListener('libreria:navigate', onCustom);
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
+    return () => {
+      window.removeEventListener('libreria:navigate', onCustom);
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
+    };
+  }, [handleChangeTab]);
+
+  // Toast per push ricevute con app aperta. Sicura da chiamare sempre:
+  // se VAPID manca o il permesso non e' concesso non fa nulla (niente
+  // promesse finte). Le push ad app chiusa passano dal service worker.
+  useEffect(() => {
+    if (user) initForegroundNotifications();
+  }, [user]);
 
   return (
     <>
       <Toaster
         position="top-center"
         theme={resolvedTheme}
-        richColors
+        closeButton
         toastOptions={{
           style: { fontFamily: 'Figtree, sans-serif' },
+          classNames: {
+            toast: 'libreria-toast',
+            title: 'libreria-toast-title',
+            description: 'libreria-toast-desc',
+            success: 'libreria-toast-success',
+            error: 'libreria-toast-error',
+            warning: 'libreria-toast-warning',
+            info: 'libreria-toast-info',
+            closeButton: 'libreria-toast-close',
+            actionButton: 'libreria-toast-action',
+            cancelButton: 'libreria-toast-cancel',
+          },
         }}
       />
 
@@ -131,13 +211,25 @@ function AppContent() {
                 onOpenProfile={() => setProfileOpen(true)}
                 pwa={pwa}
               >
-                <AnimatePresence mode="wait">
+                <AnimatePresence mode="popLayout" initial={false} custom={tabDirection}>
                   <motion.div
                     key={effectiveTab}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                    custom={tabDirection}
+                    variants={{
+                      enter: (d) => ({ opacity: 0, x: d * 34, scale: 0.995 }),
+                      center: { opacity: 1, x: 0, scale: 1 },
+                      exit: (d) => ({
+                        opacity: 0,
+                        x: d * -22,
+                        scale: 0.995,
+                        transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
+                      }),
+                    }}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.9 }}
+                    className="w-full will-change-transform"
                   >
                     {effectiveTab === 'catalogo' ? (
                       <CatalogoView
@@ -182,15 +274,19 @@ function AppContent() {
                 pwa={pwa}
               />
 
-              <Suspense fallback={null}>
+              <AnimatePresence>
                 {selectedBookId && (
-                  <BookDetailSheet
-                    bookId={selectedBookId}
-                    onClose={() => setSelectedBookId(null)}
-                    onReply={(target) => setReplyTarget(target)}
-                    onOpenReview={(id) => setReviewBookId(id)}
-                  />
+                  <Suspense key={`book-${selectedBookId}`} fallback={null}>
+                    <BookDetailSheet
+                      bookId={selectedBookId}
+                      onClose={() => setSelectedBookId(null)}
+                      onReply={(target) => setReplyTarget(target)}
+                      onOpenReview={(id) => setReviewBookId(id)}
+                    />
+                  </Suspense>
                 )}
+              </AnimatePresence>
+              <Suspense fallback={null}>
 
                 {profileOpen && (
                   <ProfileModal
@@ -247,11 +343,19 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
+        {isDemoMode() ? (
+          <DemoLibraryProvider>
+            <ConfirmProvider>
+              <AppContent />
+            </ConfirmProvider>
+          </DemoLibraryProvider>
+        ) : (
         <LibraryProvider>
           <ConfirmProvider>
             <AppContent />
           </ConfirmProvider>
         </LibraryProvider>
+        )}
       </ThemeProvider>
     </MotionConfig>
   );

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { formatDateTime, isScaduto, resolveUser, tempoRimanente } from '../lib/utils';
+import { formatDateTime, formatShortDate, isScaduto, resolveUser, tempoRimanente, toMillis } from '../lib/utils';
 import { Avatar } from './Avatar';
 import { BookCover } from './BookCover';
 import { useConfirm } from './ConfirmDialog';
@@ -47,6 +47,11 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
 
   const { confirm, prompt } = useConfirm();
   const [approvingLoanReq, setApprovingLoanReq] = useState(null);
+  const [busyReqId, setBusyReqId] = useState(null);
+  const sortedRequests = useMemo(
+    () => [...requests].sort((a, b) => toMillis(a.data) - toMillis(b.data)),
+    [requests]
+  );
   const [bookSearch, setBookSearch] = useState('');
   const [onlyExpired, setOnlyExpired] = useState(false);
   const [userSearch, setUserSearch] = useState('');
@@ -173,8 +178,14 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            {requests.map((r) => {
+            {sortedRequests.map((r) => {
               const isBookProposal = r.tipo === 'nuovo_libro';
+              const isProroga = r.tipo === 'proroga';
+              const busy = busyReqId === r.id;
+              const libro = r.libroId ? books.find((b) => b.id === r.libroId) : null;
+              const altreRichieste = r.libroId
+                ? requests.filter((x) => x.libroId === r.libroId && x.id !== r.id)
+                : [];
 
               return (
                 <div key={r.id} className="surface-card p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4">
@@ -187,7 +198,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             : 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
                         }`}
                       >
-                        {isBookProposal ? 'Nuovo libro' : 'Prestito'}
+                        {isBookProposal ? 'Nuovo libro' : isProroga ? `Proroga +${r.giorni_richiesti || 14} giorni` : 'Prestito'}
                       </span>
                       <span className="text-xs text-[var(--ink-muted)]">Da: {r.richiedente}</span>
                     </div>
@@ -221,27 +232,75 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     )}
                   </div>
 
+                  {!isBookProposal && (
+                    <div className="text-[11px] sm:text-xs text-[var(--ink-secondary)] space-y-0.5 tabular-nums">
+                      <p>
+                        Libro:{' '}
+                        {!libro ? (
+                          <strong className="text-[var(--danger-text)]">non più in catalogo</strong>
+                        ) : libro.stato === 'noleggiato' || libro.noleggiato_da_uid ? (
+                          <strong className="text-[var(--warn-text)]">
+                            in prestito a {libro.noleggiato_da || 'un altro utente'}
+                            {libro.scadenza ? `, scade il ${formatShortDate(libro.scadenza)}` : ''}
+                          </strong>
+                        ) : (
+                          <strong className="text-[var(--ok-text)]">disponibile</strong>
+                        )}
+                      </p>
+                      {r.data && <p>Richiesta del {formatDateTime(r.data)}</p>}
+                      {altreRichieste.length > 0 && (
+                        <p>
+                          Altre {altreRichieste.length}{' '}
+                          {altreRichieste.length === 1 ? 'richiesta' : 'richieste'} in attesa per questo
+                          libro ({altreRichieste.map((x) => x.richiedente).join(', ')})
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {isBookProposal && r.data && (
+                    <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] tabular-nums">
+                      Proposta del {formatDateTime(r.data)}
+                      {r.dati?.genere ? ` · Genere: ${r.dati.genere}` : ''}
+                    </p>
+                  )}
+
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => {
+                      disabled={busy}
+                      onClick={async () => {
                         if (isBookProposal) {
-                          approvaProposta(r.id).catch((e) => toast.error(e.message || 'Errore approvazione'));
+                          setBusyReqId(r.id);
+                          try {
+                            await approvaProposta(r.id);
+                          } catch (e) {
+                            toast.error(e.message || 'Errore approvazione');
+                          } finally {
+                            setBusyReqId(null);
+                          }
                         } else {
                           setApprovingLoanReq(r);
                         }
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold btn-press"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold btn-press disabled:opacity-60"
                     >
                       <Check size={14} strokeWidth={2.2} />
-                      Approva
+                      {busy ? 'Attendi…' : 'Approva'}
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        rifiutaRichiesta(r.id).catch(() => toast.error('Errore rifiuto'))
-                      }
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold btn-press"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusyReqId(r.id);
+                        try {
+                          await rifiutaRichiesta(r.id);
+                        } catch (e) {
+                          toast.error(e.message || 'Errore rifiuto');
+                        } finally {
+                          setBusyReqId(null);
+                        }
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold btn-press disabled:opacity-60"
                     >
                       <X size={14} strokeWidth={2.2} />
                       Rifiuta
@@ -636,10 +695,14 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
       <ApproveLoanModal
         request={approvingLoanReq}
         onConfirm={async (reqId, days) => {
+          setBusyReqId(reqId);
           try {
             await approvaPrestito(reqId, days);
           } catch (e) {
             toast.error(e.message || 'Errore approvazione');
+            throw e; // la modale resta aperta se l'approvazione fallisce
+          } finally {
+            setBusyReqId(null);
           }
         }}
         onClose={() => setApprovingLoanReq(null)}

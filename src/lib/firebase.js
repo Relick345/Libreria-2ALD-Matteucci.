@@ -33,6 +33,7 @@ import {
   serverTimestamp,
   arrayUnion,
   getDocs,
+  runTransaction,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -45,6 +46,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+export { app };
 export const auth = getAuth(app);
 auth.languageCode = 'it';
 
@@ -91,4 +93,5 @@ export {
   serverTimestamp,
   arrayUnion,
   getDocs,
+  runTransaction,
 };

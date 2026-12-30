@@ -5,10 +5,12 @@ import { DAY_MS } from '../../lib/utils';
 export function ApproveLoanModal({ request, onConfirm, onClose }) {
   const [days, setDays] = useState(45);
   const [submitting, setSubmitting] = useState(false);
+  const isProroga = request?.tipo === 'proroga';
 
   useEffect(() => {
     if (request) {
-      setDays(45);
+      // Proroga: parte dai giorni richiesti dall'utente, non da 45.
+      setDays(request.tipo === 'proroga' ? request.giorni_richiesti || 14 : 45);
       setSubmitting(false);
     }
   }, [request]);
@@ -24,12 +26,17 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
 
   if (!request) return null;
 
-  const numericDays = Math.max(1, Math.min(365, parseInt(days, 10) || 45));
+  const numericDays = Math.max(1, Math.min(365, parseInt(days, 10) || (isProroga ? 14 : 45)));
+  // Proroga: i giorni si aggiungono alla scadenza attuale (o a oggi se
+  // già scaduto), come fa approvaPrestito: max(oggi, scadenza_attuale)+giorni.
+  const baseMs = isProroga
+    ? Math.max(Date.now(), Number(request.scadenza_attuale) || 0)
+    : Date.now();
   const dueDate = new Intl.DateTimeFormat('it-IT', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-  }).format(new Date(Date.now() + numericDays * DAY_MS));
+  }).format(new Date(baseMs + numericDays * DAY_MS));
 
   const adjustDays = (delta) => {
     setDays((prev) => {
@@ -44,6 +51,9 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
     try {
       await onConfirm(request.id, numericDays);
       onClose();
+    } catch {
+      // Approvazione fallita (es. libro già prestato a un altro):
+      // la modale resta aperta, l'errore lo mostra chi chiama.
     } finally {
       setSubmitting(false);
     }
@@ -76,7 +86,7 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
           </div>
           <div className="min-w-0">
             <h2 id="approve-loan-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
-              Approva prestito
+              {isProroga ? 'Approva proroga' : 'Approva prestito'}
             </h2>
             <p className="text-xs text-[var(--ink-secondary)] truncate">
               {request.titolo} &middot; {request.richiedente}
@@ -87,7 +97,9 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div className="rounded-2xl bg-[var(--bg-subtle)] p-4 space-y-3.5">
             <label htmlFor="loan-days-input" className="block text-xs font-bold text-[var(--ink-secondary)] text-center">
-              Quanti giorni effettivi di prestito?
+              {isProroga
+                ? `Quanti giorni di proroga? (richiesti: ${request.giorni_richiesti || 14})`
+                : 'Quanti giorni effettivi di prestito?'}
             </label>
 
             <div className="flex items-center justify-center gap-1.5 sm:gap-2">
@@ -152,7 +164,7 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
 
           <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[var(--ink-secondary)] tabular-nums">
             <CalendarDays size={15} className="text-[var(--brand-soft-text)]" />
-            <span>Scadenza prevista: {dueDate}</span>
+            <span>{isProroga ? 'Nuova scadenza' : 'Scadenza prevista'}: {dueDate}</span>
           </div>
 
           <div className="flex gap-2.5 pt-1">
@@ -168,7 +180,11 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
               disabled={submitting}
               className="flex-1 py-2.5 rounded-xl font-semibold text-sm btn-brand disabled:opacity-60"
             >
-              {submitting ? 'Approvazione...' : `Conferma (${numericDays}g)`}
+              {submitting
+                ? 'Approvazione...'
+                : isProroga
+                  ? `Conferma proroga (+${numericDays}g)`
+                  : `Conferma (${numericDays}g)`}
             </button>
           </div>
         </form>

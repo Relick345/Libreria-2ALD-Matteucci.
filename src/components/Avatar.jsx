@@ -13,6 +13,7 @@ export function Avatar({ src, name = 'Utente', size = 'md', className = '' }) {
     xs: 'w-6 h-6 text-[10px]',
     sm: 'w-7 h-7 text-[11px]',
     md: 'w-9 h-9 text-xs',
+    header: 'w-[34px] h-[34px] text-[11px]',
     lg: 'w-12 h-12 text-sm',
     xl: 'w-24 h-24 text-2xl',
   };
@@ -30,16 +31,17 @@ export function Avatar({ src, name = 'Utente', size = 'md', className = '' }) {
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`${dims} rounded-full object-cover shrink-0 img-outline bg-[#ECEEEB] ${className}`}
+        className={`${dims} aspect-square flex-none rounded-full object-cover img-outline bg-[#ECEEEB] ${className}`}
       />
     );
   }
 
   return (
     <div
+      role="img"
       aria-label={name}
       style={{ backgroundColor: tone.bg, color: tone.fg }}
-      className={`${dims} rounded-full shrink-0 flex items-center justify-center font-bold tracking-tight img-outline select-none ${className}`}
+      className={`${dims} aspect-square flex-none rounded-full flex items-center justify-center font-bold leading-none tracking-tight img-outline select-none overflow-hidden ${className}`}
     >
       {getInitials(name)}
     </div>

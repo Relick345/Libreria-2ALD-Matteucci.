@@ -1,5 +1,19 @@
 export const DAY_MS = 86_400_000;
 
+/** Coda di un libro ordinata per data di iscrizione (poi id, per stabilita'). */
+export function sortedWaitlistForBook(waitlist, libroId) {
+  return (Array.isArray(waitlist) ? waitlist : [])
+    .filter((w) => w.tipo === 'coda' && w.libroId === libroId)
+    .sort((a, b) => toMillis(a.data) - toMillis(b.data) || String(a.id).localeCompare(String(b.id)));
+}
+
+/** Posizione 1-based dell'utente in coda per il libro, o null se non in coda. */
+export function waitlistPosition(waitlist, libroId, uid) {
+  if (!uid) return null;
+  const idx = sortedWaitlistForBook(waitlist, libroId).findIndex((w) => w.richiedente_uid === uid);
+  return idx === -1 ? null : idx + 1;
+}
+
 export function toMillis(ts) {
   if (!ts) return 0;
   if (typeof ts === 'number') return Number.isFinite(ts) ? ts : 0;
@@ -505,7 +519,8 @@ export function isLikelyItalianText(text) {
   return itScore >= 3 && itScore > maxOther * 1.4 && (esScore < 2 || itScore >= esScore * 1.9);
 }
 
-function normalizeText(str) {
+/** Normalizza per confronti/ricerche: minuscolo, senza accenti ne' punteggiatura. */
+export function normalizeText(str) {
   return String(str || '')
     .toLowerCase()
     .normalize('NFD')

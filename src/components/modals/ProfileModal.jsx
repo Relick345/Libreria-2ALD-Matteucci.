@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
 import { useTheme, ACCENT_OPTIONS } from '../../hooks/useTheme';
 import { Avatar } from '../Avatar';
+import { NotificationsCard } from '../NotificationsCard';
 
 export function ProfileModal({ open, onClose, pwa }) {
   const {
@@ -29,6 +30,7 @@ export function ProfileModal({ open, onClose, pwa }) {
     resendVerificationEmail,
     linkGoogleAccount,
     wishlist,
+    isDemo,
   } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
@@ -231,6 +233,13 @@ export function ProfileModal({ open, onClose, pwa }) {
               </div>
             </div>
           </div>
+
+          {/* Notifiche push: stato onesto, permesso solo da tap (in demo anteprima) */}
+          <NotificationsCard
+            uid={user.uid}
+            isDemo={Boolean(isDemo)}
+            notificheAttive={Boolean(userData.notificheAttive)}
+          />
 
           {/* Name & Email */}
           <div className="space-y-3">

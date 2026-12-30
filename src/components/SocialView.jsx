@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   MessageSquare,
@@ -7,6 +7,7 @@ import {
   Trophy,
   Award,
   MessageCircleOff,
+  Target,
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { computeBookStats, toMillis } from '../lib/utils';
@@ -14,10 +15,20 @@ import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
 import { ReviewList } from './ReviewThread';
 import { Avatar } from './Avatar';
+import { AnimatedNumber } from './AnimatedNumber';
+
+const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
+/** "1 letto · 1 recensione", "3 letti · 0 recensioni" (mai "1 letti"). */
+const lettiRecensioni = (u) =>
+  `${u.readCount} ${plural(u.readCount, 'letto', 'letti')} · ${u.revCount} ${plural(u.revCount, 'recensione', 'recensioni')}`;
 
 export function SocialView({ onOpenReview, onReply }) {
+  const reduceMotion = useReducedMotion();
   const { books, reviews, users, user, userData } = useLibrary();
-  const [subTab, setSubTab] = useState('discussioni');
+  const [subTab, setSubTab] = useState(() => {
+    const sub = new URLSearchParams(window.location.search).get('sub');
+    return ['discussioni', 'da_recensire', 'classifica'].includes(sub) ? sub : 'discussioni';
+  });
   const [selectedBookId, setSelectedBookId] = useState(null);
   const [sortReviews, setSortReviews] = useState('voti');
 
@@ -80,7 +91,7 @@ export function SocialView({ onOpenReview, onReply }) {
           <button
             type="button"
             onClick={() => setSelectedBookId(null)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-sm font-semibold text-[var(--ink-primary)] btn-press"
+            className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-sm font-semibold text-[var(--ink-primary)] btn-press"
           >
             <ArrowLeft size={16} strokeWidth={1.75} />
             Indietro
@@ -90,7 +101,7 @@ export function SocialView({ onOpenReview, onReply }) {
             <button
               type="button"
               onClick={() => setSortReviews('voti')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold btn-press ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold btn-press ${
                 sortReviews === 'voti'
                   ? 'bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-xs'
                   : 'text-[var(--ink-secondary)]'
@@ -101,7 +112,7 @@ export function SocialView({ onOpenReview, onReply }) {
             <button
               type="button"
               onClick={() => setSortReviews('recenti')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold btn-press ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold btn-press ${
                 sortReviews === 'recenti'
                   ? 'bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-xs'
                   : 'text-[var(--ink-secondary)]'
@@ -118,6 +129,7 @@ export function SocialView({ onOpenReview, onReply }) {
               src={selectedBook.copertina}
               title={selectedBook.titolo}
               author={selectedBook.autore}
+              genre={selectedBook.genere || selectedBook.categoria || ''}
               eager
               className="w-20 h-26 rounded-2xl shrink-0"
               coverClassName="w-14 aspect-[2/3] rounded-lg"
@@ -168,14 +180,14 @@ export function SocialView({ onOpenReview, onReply }) {
                 key={item.id}
                 type="button"
                 onClick={() => setSubTab(item.id)}
-                className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
+                className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 min-h-[44px] px-2.5 py-2 sm:px-3.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
                   active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="social-subtab-pill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 32 }}
                     className="absolute inset-0 bg-[var(--bg-card-solid)] rounded-lg sm:rounded-xl shadow-xs -z-10"
                   />
                 )}
@@ -214,7 +226,7 @@ export function SocialView({ onOpenReview, onReply }) {
           <button
             type="button"
             onClick={() => setSubTab('da_recensire')}
-            className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl btn-brand text-xs font-semibold shrink-0 self-start sm:self-auto"
+            className="min-h-[44px] px-4 py-2 rounded-xl btn-brand text-xs font-bold shrink-0 self-start sm:self-auto btn-press"
           >
             Vedi libri
           </button>
@@ -234,18 +246,21 @@ export function SocialView({ onOpenReview, onReply }) {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
               {discussedBooks.map(({ book, reviewCount, stats }) => (
-                <article
+                <button
+                  type="button"
                   key={book.id}
                   onClick={() => {
                     setSelectedBookId(book.id);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
                   }}
-                  className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer group"
+                  aria-label={`Apri la discussione su ${book.titolo}: ${reviewCount} ${plural(reviewCount, 'recensione', 'recensioni')}`}
+                  className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer group text-left w-full min-w-0"
                 >
                   <BookAuraStage
                     src={book.copertina}
                     title={book.titolo}
                     author={book.autore}
+                    genre={book.genere || book.categoria || ''}
                     className="pt-4 pb-2.5 px-2 sm:pt-5 sm:pb-4 sm:px-3"
                     coverClassName="w-[74px] sm:w-28 aspect-[2/3] rounded-lg sm:rounded-xl"
                   >
@@ -256,17 +271,17 @@ export function SocialView({ onOpenReview, onReply }) {
                   </BookAuraStage>
 
                   <div className="p-2.5 sm:p-4 pt-1.5 sm:pt-2 flex-1 flex flex-col">
-                    <h3
+                    <span
                       title={book.titolo}
-                      className="font-display font-bold text-[13px] sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
+                      className="block font-display font-bold text-[13px] sm:text-base text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
                     >
                       {book.titolo}
-                    </h3>
+                    </span>
                     <div className="mt-auto pt-1.5 sm:pt-2">
                       <StarDisplay rating={stats.average} size="xs" />
                     </div>
                   </div>
-                </article>
+                </button>
               ))}
             </div>
           )}
@@ -287,6 +302,7 @@ export function SocialView({ onOpenReview, onReply }) {
               {booksToReview.map((b) => (
                 <div key={b.id} className="surface-card p-4 flex items-center gap-4">
                   <BookCover
+                    genre={b.genere || b.categoria || ''}
                     src={b.copertina}
                     title={b.titolo}
                     author={b.autore}
@@ -309,7 +325,7 @@ export function SocialView({ onOpenReview, onReply }) {
                     <button
                       type="button"
                       onClick={() => onOpenReview(b.id)}
-                      className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-brand text-xs font-semibold"
+                      className="mt-2.5 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl btn-brand text-xs font-bold btn-press"
                     >
                       <PenSquare size={13} strokeWidth={1.75} />
                       Scrivi recensione
@@ -324,43 +340,145 @@ export function SocialView({ onOpenReview, onReply }) {
 
       {subTab === 'classifica' && (
         <div className="space-y-4">
-          {topThree.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {topThree.map((u, idx) => {
-                const isMe = u.id === user?.uid;
-                const medalStyles = [
-                  'bg-[var(--warn-soft)] text-[var(--warn-text)]',
-                  'bg-[var(--bg-subtle)] text-[var(--ink-primary)]',
-                  'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]',
-                ][idx];
-                return (
-                  <div
-                    key={u.id}
-                    className={`surface-card p-4 flex items-center gap-3.5 ${
-                      isMe ? 'ring-2 ring-[var(--brand)]/50' : ''
-                    }`}
-                  >
-                    <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-extrabold tabular-nums shrink-0 ${medalStyles}`}
+          {(() => {
+            const totalRead = leaderboard.reduce((acc, u) => acc + u.readCount, 0);
+            const goal = Math.max(50, Math.ceil((totalRead + 1) / 50) * 50);
+            const pct = Math.min(100, Math.round((totalRead / goal) * 100));
+            return (
+              <div className="glow-card surface-card p-4 sm:p-5" style={{ '--glow-a': '#6366F1', '--glow-b': '#F59E0B' }}>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
+                    <Target size={16} strokeWidth={2} className="text-[var(--brand-soft-text)]" />
+                    Sfida di lettura
+                  </h2>
+                  <span className="text-xs sm:text-sm font-extrabold text-[var(--brand-soft-text)]">
+                    <AnimatedNumber value={totalRead} /> / {goal} {plural(goal, 'libro', 'libri')}
+                  </span>
+                </div>
+                <div className="mt-3 h-2.5 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                  <motion.div
+                    initial={reduceMotion ? false : { scaleX: 0 }}
+                    animate={{ scaleX: pct / 100 }}
+                    transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 90, damping: 20 }}
+                    style={{ transformOrigin: 'left', backgroundImage: 'linear-gradient(90deg, var(--brand), var(--brand-to))' }}
+                    className="w-full h-full rounded-full"
+                  />
+                </div>
+                <p className="mt-2 text-[11px] sm:text-xs text-[var(--ink-muted)] tabular-nums">
+                  {pct}% · mancano {Math.max(0, goal - totalRead)} {plural(Math.max(0, goal - totalRead), 'libro', 'libri')}
+                </p>
+              </div>
+            );
+          })()}
+          {topThree.length > 0 ? (
+            <div
+              role="list"
+              aria-label="Podio dei lettori più attivi"
+              className={`grid items-end gap-2 sm:gap-4 mx-auto w-full ${
+                topThree.length === 3
+                  ? 'grid-cols-3 max-w-2xl'
+                  : topThree.length === 2
+                  ? 'grid-cols-2 max-w-md'
+                  : 'grid-cols-1 max-w-[200px]'
+              }`}
+            >
+              {/* Ordine da vero podio: #2 a sinistra, #1 al centro, #3 a destra */}
+              {[1, 0, 2]
+                .filter((i) => topThree[i])
+                .map((i) => {
+                  const u = topThree[i];
+                  const rank = i + 1;
+                  const isFirst = rank === 1;
+                  const isMe = u.id === user?.uid;
+                  const pedestal = ['h-24 sm:h-28 podium-1', 'h-16 sm:h-20 podium-2', 'h-12 sm:h-16 podium-3'][i];
+                  const ringTone = ['ring-[#F59E0B]', 'ring-[#94A3B8]', 'ring-[#B45309]'][i];
+                  return (
+                    <motion.div
+                      key={u.id}
+                      role="listitem"
+                      aria-label={`Posizione ${rank}: ${u.nome}${isMe ? ' (tu)' : ''}, ${lettiRecensioni(u)}, ${u.score} ${plural(u.score, 'punto', 'punti')}`}
+                      initial={reduceMotion ? false : { opacity: 0, y: 26 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 320, damping: 22, delay: (2 - i) * 0.12 }
+                      }
+                      className="flex flex-col items-center min-w-0"
                     >
-                      #{idx + 1}
-                    </span>
-                    <Avatar src={u.avatar} name={u.nome} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <p title={u.nome} className="font-bold text-sm text-[var(--ink-primary)] truncate md:whitespace-normal">
+                      <span className="relative mt-3 inline-flex">
+                        <span
+                          className={`rounded-full ring-2 ${ringTone} ring-offset-2 ring-offset-[var(--bg-ground)] ${
+                            isMe ? 'shadow-[0_0_0_4px_var(--brand-soft)]' : ''
+                          }`}
+                        >
+                          <Avatar src={u.avatar} name={u.nome} size={isFirst ? 'lg' : 'md'} />
+                        </span>
+                        {isFirst && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#451A03] shadow-md"
+                            style={{ backgroundImage: 'linear-gradient(145deg,#FDE68A,#F59E0B)' }}
+                          >
+                            <Trophy size={13} strokeWidth={2.2} />
+                          </span>
+                        )}
+                      </span>
+                      <p
+                        title={u.nome}
+                        className={`mt-1.5 w-full px-0.5 text-center font-bold text-[var(--ink-primary)] truncate ${
+                          isFirst ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
+                        }`}
+                      >
                         {u.nome}
-                        {isMe && ' (Tu)'}
+                        {isMe && <span className="text-[var(--brand-soft-text)]"> (Tu)</span>}
                       </p>
-                      <p className="text-xs text-[var(--ink-secondary)] tabular-nums">
-                        {u.readCount} letti &middot; {u.revCount} voti
+                      <p className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)] tabular-nums text-center leading-tight">
+                        <span className="block min-[420px]:inline">
+                          {u.readCount} {plural(u.readCount, 'letto', 'letti')}
+                        </span>
+                        <span aria-hidden="true" className="hidden min-[420px]:inline"> · </span>
+                        <span className="block min-[420px]:inline">
+                          {u.revCount} {plural(u.revCount, 'recensione', 'recensioni')}
+                        </span>
                       </p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-xl bg-[var(--bg-subtle)] text-[var(--brand-soft-text)] text-xs font-extrabold tabular-nums shrink-0">
-                      {u.score} pt
-                    </span>
-                  </div>
-                );
-              })}
+                      <span
+                        className={`mt-1.5 px-2.5 py-0.5 rounded-full font-extrabold tabular-nums ${
+                          isFirst
+                            ? 'bg-[var(--warn-soft)] text-[var(--warn-text)] text-xs sm:text-sm'
+                            : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[11px] sm:text-xs'
+                        }`}
+                      >
+                        {u.score} pt
+                      </span>
+                      <motion.div
+                        aria-hidden="true"
+                        initial={reduceMotion ? false : { scaleY: 0 }}
+                        whileInView={{ scaleY: 1 }}
+                        viewport={{ once: true, margin: '-30px' }}
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 240, damping: 24, delay: 0.15 + (2 - i) * 0.12 }
+                        }
+                        style={{ transformOrigin: 'bottom' }}
+                        className={`podium-block mt-2.5 w-full ${pedestal} rounded-t-2xl flex items-start justify-center pt-2`}
+                      >
+                        <span className={`relative font-display font-extrabold text-white/95 tabular-nums drop-shadow ${isFirst ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'}`}>
+                          {rank}
+                        </span>
+                      </motion.div>
+                    </motion.div>
+                  );
+                })}
+            </div>
+          ) : (
+            <div className="surface-card p-8 text-center">
+              <Trophy size={26} strokeWidth={1.5} className="mx-auto text-[var(--ink-muted)] mb-2" aria-hidden="true" />
+              <p className="text-sm font-bold text-[var(--ink-primary)]">Classifica ancora vuota</p>
+              <p className="text-xs text-[var(--ink-secondary)] mt-1">
+                Appena qualcuno finisce un libro, il podio si riempie.
+              </p>
             </div>
           )}
 
@@ -368,7 +486,7 @@ export function SocialView({ onOpenReview, onReply }) {
             <div className="surface-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
                 <h2 className="font-display text-sm font-bold text-[var(--ink-primary)]">Classifica completa</h2>
-                <span className="text-xs text-[var(--ink-muted)]">2 pt letto &middot; 1 pt voto</span>
+                <span className="text-xs text-[var(--ink-muted)] shrink-0">2 pt per libro letto &middot; 1 pt per recensione</span>
               </div>
               <div className="divide-y divide-[var(--border-subtle)]">
                 {restLeaderboard.map((u, i) => {
@@ -388,7 +506,7 @@ export function SocialView({ onOpenReview, onReply }) {
                         <Avatar src={u.avatar} name={u.nome} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span title={u.nome} className="font-bold text-sm text-[var(--ink-primary)] truncate md:whitespace-normal">
+                            <span title={u.nome} className="font-bold text-sm text-[var(--ink-primary)] truncate min-w-0">
                               {u.nome}
                               {isMe && ' (Tu)'}
                             </span>
@@ -399,8 +517,8 @@ export function SocialView({ onOpenReview, onReply }) {
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-[var(--ink-muted)] tabular-nums">
-                            {u.readCount} letti &middot; {u.revCount} recensioni
+                          <p className="text-xs text-[var(--ink-muted)] tabular-nums truncate">
+                            {lettiRecensioni(u)}
                           </p>
                         </div>
                       </div>

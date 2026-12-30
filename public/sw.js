@@ -1,4 +1,4 @@
-const CACHE_NAME = 'libreria-2ald-v12';
+const CACHE_NAME = 'libreria-2ald-v15';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -57,5 +57,72 @@ self.addEventListener('fetch', (event) => {
         .catch(() => cached);
       return cached || networkFetch;
     })
+  );
+});
+
+// --- Notifiche push (Web Push standard / VAPID) ---
+// Un solo service worker per scope: cache offline + push. Il server
+// mittente gratuito e' il Cloudflare Worker in worker/; payload JSON
+// { title, body, tab, bookId, tag } (accettiamo anche il vecchio
+// formato { notification, data } per robustezza).
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = {};
+  }
+  const notification = payload.notification || {};
+  const data = payload.data || payload || {};
+  // Mostra SEMPRE una notifica visibile, anche per payload data-only o
+  // malformati: su iOS una push senza notifica visibile puo' far
+  // revocare il permesso all'app.
+  const title = notification.title || data.title || 'Libreria 2ALD';
+  const body = notification.body || data.body || 'Hai un nuovo avviso dalla libreria.';
+  const icon =
+    notification.icon ||
+    data.icon ||
+    new URL('./icons/icon-192.png', self.registration.scope).href;
+  const badge = new URL('./icons/icon-192.png', self.registration.scope).href;
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon,
+      badge,
+      tag: data.tag || (data.bookId ? `libro-${data.bookId}` : undefined),
+      data: {
+        tab: data.tab || 'catalogo',
+        bookId: data.bookId || '',
+      },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { tab, bookId } = event.notification.data || {};
+  // URL costruito dallo scope del SW: funziona anche nella sottocartella
+  // di GitHub Pages, nessun dominio hardcoded.
+  const target = new URL('./', self.registration.scope);
+  if (tab) target.searchParams.set('tab', tab);
+  if (bookId) target.searchParams.set('book', bookId);
+
+  event.waitUntil(
+    (async () => {
+      const clients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      const existing = clients.find((client) =>
+        client.url.startsWith(self.registration.scope)
+      );
+      if (existing) {
+        await existing.focus();
+        existing.postMessage({ type: 'LIBRERIA_NAVIGATE', tab, bookId });
+        return;
+      }
+      await self.clients.openWindow(target.href);
+    })()
   );
 });

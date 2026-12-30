@@ -1,0 +1,175 @@
+rules_version = '2';
+
+// Libreria 2ALD — regole Firestore (file locale, NON ancora pubblicate).
+// Principi:
+// - Solo utenti autenticati leggono i dati della classe.
+// - Ognuno crea/modifica/elimina solo i propri contenuti.
+// - Admin e "god" (campo ruolo in utenti/{uid}) gestiscono tutto.
+// - I campi "di merito" (ruolo, badge, libri_letti, volte_admin) li
+//   cambia solo un admin: un utente non puo' promuoversi da solo.
+// - Chi ha un libro in prestito puo' solo restituirlo (stato
+//   disponibile, prestatario e scadenza azzerati): niente proroghe
+//   fai-da-te ne' prestiti trasferiti ad altri, la proroga passa da
+//   una richiesta approvata dall'admin.
+// Prima di pubblicarle: testarle in Firebase Console > Firestore > Regole
+// (simulatore) con i casi reali dell'app, perche' alcune funzioni admin
+// scrivono su documenti di altri utenti.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myRole() {
+      return get(/databases/$(database)/documents/utenti/$(request.auth.uid)).data.ruolo;
+    }
+
+    function isAdmin() {
+      return signedIn() && (myRole() == 'admin' || myRole() == 'god');
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Notifiche push gratuite (Web Push + Cloudflare Worker): le
+    // subscription vivono nel Worker (KV), NON in Firestore. Sul
+    // profilo resta solo notificheAttive (booleano, per la UI).
+    function validNotificationFields(data) {
+      return !('notificheAttive' in data)
+        || data.notificheAttive is bool;
+    }
+
+    // Richieste valide: tipo noto, stato coerente col tipo (la coda e'
+    // in_coda, le altre in_attesa), libro collegato o dati proposta
+    // minimi, giorni di proroga sensati. Il richiedente e' sempre chi
+    // scrive: niente richieste a nome di altri.
+    function validRichiesta(data) {
+      return data.richiedente_uid == request.auth.uid
+        && data.tipo in ['prestito', 'proroga', 'nuovo_libro', 'coda']
+        && ((data.tipo in ['prestito', 'proroga', 'nuovo_libro'] && data.stato == 'in_attesa')
+            || (data.tipo == 'coda' && data.stato == 'in_coda'))
+        && (data.tipo == 'nuovo_libro'
+            ? (data.dati is map
+               && data.dati.titolo is string && data.dati.titolo.size() > 0
+               && data.dati.autore is string && data.dati.autore.size() > 0)
+            : (data.libroId is string && data.libroId.size() > 0))
+        && (!('giorni_richiesti' in data)
+            || (data.giorni_richiesti is int
+                && data.giorni_richiesti >= 1 && data.giorni_richiesti <= 60));
+    }
+
+    function validVoto(data) {
+      return !('voto' in data)
+        || (data.voto is number && data.voto >= 1 && data.voto <= 5);
+    }
+
+    // Profili utente: tutti gli autenticati leggono (classifica, avatar),
+    // ognuno scrive solo il proprio profilo e solo i campi personali
+    // (nome, avatar, presenza, dispositivo, notifiche). Ruolo, badge,
+    // libri_letti e volte_admin li tocca solo un admin.
+    match /utenti/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid)
+        && request.resource.data.ruolo == 'utente'
+        && request.resource.data.get('badge', null) == null
+        && request.resource.data.get('libri_letti', []) == []
+        && request.resource.data.get('volte_admin', 0) == 0
+        && validNotificationFields(request.resource.data);
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'notificheAttive', 'notificheAggiornateIl'])
+            && validNotificationFields(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Libri: lettura per la classe; creazione/modifica/eliminazione
+    // solo admin (le proposte passano da "richieste").
+    // Eccezione: chi ha in prestito il libro puo' solo restituirlo:
+    // stato disponibile e prestatario/scadenza azzerati, nient'altro
+    // (niente cambio scadenza o trasferimento del prestito).
+    match /libri/{libroId} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.get('noleggiato_da_uid', null) == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['stato', 'noleggiato_da', 'noleggiato_da_uid', 'scadenza'])
+            && request.resource.data.stato == 'disponibile'
+            && request.resource.data.get('noleggiato_da', null) == null
+            && request.resource.data.get('noleggiato_da_uid', null) == null
+            && request.resource.data.get('scadenza', null) == null);
+    }
+
+    // Richieste (prestito, proroga, nuovo_libro, coda "avvisami quando
+    // torna"): ognuno crea e cancella le proprie, admin approva/rifiuta.
+    // Le richieste prestito/proroga/coda hanno ID deterministico
+    // (tipo_uid_libroId): se una precedente e' stata rifiutata o
+    // approvata, il proprietario puo' ricrearla sovrascrivendo quel
+    // documento (stesso tipo e stesso libro), ma non puo' modificare
+    // una richiesta in attesa ne' auto-approvarsela.
+    match /richieste/{richiestaId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validRichiesta(request.resource.data);
+      allow update: if (isAdmin()
+            && request.resource.data.stato in ['in_attesa', 'in_coda', 'approvato', 'rifiutato'])
+        || (isOwner(resource.data.richiedente_uid)
+            && resource.data.stato in ['rifiutato', 'approvato']
+            && request.resource.data.tipo == resource.data.tipo
+            && request.resource.data.get('libroId', null) == resource.data.get('libroId', null)
+            && validRichiesta(request.resource.data));
+      allow delete: if isAdmin() || isOwner(resource.data.richiedente_uid);
+    }
+
+    // Recensioni e commenti: autore proprietario, admin puo' moderare.
+    // Il voto deve stare tra 1 e 5 anche in modifica.
+    match /recensioni/{recensioneId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.libroId is string
+        && request.resource.data.libroId.size() > 0
+        && request.resource.data.voto is number
+        && request.resource.data.voto >= 1
+        && request.resource.data.voto <= 5;
+      allow update: if isAdmin()
+        || (isOwner(resource.data.uid) && validVoto(request.resource.data))
+        // voti (upvotes/downvotes) aggiornabili da altri utenti autenticati
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['upvotes', 'downvotes']));
+      allow delete: if isAdmin() || isOwner(resource.data.uid);
+    }
+
+    match /commenti/{commentoId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() || isOwner(resource.data.uid)
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['upvotes', 'downvotes']));
+      allow delete: if isAdmin() || isOwner(resource.data.uid);
+    }
+
+    // Documenti di sistema (stato server, blacklist, sicurezza, caos):
+    // lettura per gli autenticati, scrittura solo admin.
+    // NOTA: la lettura resta per tutti gli autenticati perche' l'app
+    // ascolta stato_server/caos/blacklist per ogni utente (blocco
+    // server, eventi, dispositivo bannato); restringere a solo admin
+    // romperebbe quei controlli. Il log "sicurezza" e' comunque
+    // mostrato in UI solo al god.
+    match /sistema/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Tutto il resto: negato.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

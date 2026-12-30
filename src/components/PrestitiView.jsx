@@ -1,5 +1,5 @@
-import React from 'react';
-import { motion } from 'motion/react';
+import React, { useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Backpack,
   Heart,
@@ -9,10 +9,41 @@ import {
   PenSquare,
   Pencil,
   Upload,
+  BellRing,
+  BookOpen,
+  Bookmark,
+  BookCheck,
+  Star,
+  CalendarClock,
+  AlarmClock,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { DAY_MS, formatShortDate, isScaduto, tempoRimanente, toMillis } from '../lib/utils';
+import { DAY_MS, formatShortDate, isScaduto, toMillis, waitlistPosition } from '../lib/utils';
 import { BookAuraStage, BookCover } from './BookCover';
+import { AnimatedNumber } from './AnimatedNumber';
+
+const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
+
+/** Giorni di calendario alla scadenza (negativi se gia' scaduto). */
+function giorniAllaScadenza(scadenza, now) {
+  const ms = toMillis(scadenza);
+  if (!ms) return null;
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  return Math.round((startOfDay(ms) - startOfDay(now)) / DAY_MS);
+}
+
+/** "scade domani", "scade tra 5 giorni", "scaduto da 2 giorni". */
+function scadenzaLabel(scadenza, now) {
+  const giorni = giorniAllaScadenza(scadenza, now);
+  if (giorni === null) return '';
+  if (giorni < 0) return `scaduto da ${-giorni} ${plural(-giorni, 'giorno', 'giorni')}`;
+  if (giorni === 0) return toMillis(scadenza) <= now ? 'scaduto oggi' : 'scade oggi';
+  if (giorni === 1) return 'scade domani';
+  return `scade tra ${giorni} giorni`;
+}
+
+const GIORNI_PROROGA = 14;
 
 export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoCatalog }) {
   const {
@@ -24,8 +55,16 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
     reviews,
     wishlist,
     toggleWishlist,
+    waitlist,
+    myRequests,
     now,
+    richiediProroga,
+    annullaRichiesta,
+    toggleWaitlist,
   } = useLibrary();
+  const reduceMotion = useReducedMotion();
+  const [prorogaInInvio, setProrogaInInvio] = useState(null);
+  const [prorogheInviate, setProrogheInviate] = useState(() => new Set());
 
   const inPrestito = books.filter((b) => b.noleggiato_da_uid === user?.uid);
   const myPendingRequests = requests.filter((r) => r.richiedente_uid === user?.uid);
@@ -34,12 +73,61 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
   const readBooks = books.filter((b) => readBookIds.includes(b.id));
   const reviewedBookIds = new Set(reviews.filter((r) => r.uid === user?.uid).map((r) => r.libroId));
   const mieiCaricati = books.filter((b) => b.caricato_da_uid === user?.uid);
+  const myWaitlist = (Array.isArray(waitlist) ? waitlist : []).filter(
+    (w) => w.richiedente_uid === user?.uid
+  );
+  const waitlistBooks = myWaitlist
+    .map((w) => books.find((b) => b.id === w.libroId))
+    .filter(Boolean);
+  const myReviewsCount = reviews.filter((r) => r.uid === user?.uid).length;
+  const esitiRecenti = (Array.isArray(myRequests) ? myRequests : [])
+    .filter((r) => r.stato === 'approvato' || r.stato === 'rifiutato')
+    .slice(0, 5);
+
+  const prorogaGiaChiesta = (libroId) =>
+    prorogheInviate.has(libroId) ||
+    requests.some(
+      (r) =>
+        r.tipo === 'proroga' &&
+        r.libroId === libroId &&
+        r.richiedente_uid === user?.uid &&
+        r.stato === 'in_attesa'
+    );
+
+  const handleChiediProroga = async (book) => {
+    if (!book || prorogaGiaChiesta(book.id) || prorogaInInvio === book.id) return;
+    setProrogaInInvio(book.id);
+    try {
+      // ID deterministico + guardie in useLibrary (demo: solo memoria).
+      await richiediProroga(book.id, GIORNI_PROROGA);
+      setProrogheInviate((prev) => new Set(prev).add(book.id));
+    } catch (err) {
+      toast.error(err.message || "Errore durante l'invio della richiesta di proroga. Riprova.");
+    } finally {
+      setProrogaInInvio(null);
+    }
+  };
+
+  const handleAnnulla = async (reqId) => {
+    try {
+      await annullaRichiesta(reqId);
+    } catch (err) {
+      toast.error(err.message || 'Impossibile annullare la richiesta.');
+    }
+  };
+
+  const scadenzeUrgenti = inPrestito.filter((b) => {
+    const g = giorniAllaScadenza(b.scadenza, now);
+    return g !== null && g <= 3;
+  }).length;
 
   const hasAnything =
     inPrestito.length > 0 ||
     myPendingRequests.length > 0 ||
     savedBooks.length > 0 ||
+    waitlistBooks.length > 0 ||
     readBooks.length > 0 ||
+    esitiRecenti.length > 0 ||
     mieiCaricati.length > 0;
 
   if (!hasAnything) {
@@ -55,7 +143,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
         <button
           type="button"
           onClick={onGoCatalog}
-          className="mt-5 px-5 py-2.5 rounded-xl btn-brand text-sm font-semibold"
+          className="mt-5 px-5 min-h-[48px] py-3 rounded-2xl btn-brand text-sm font-semibold"
         >
           Esplora il catalogo
         </button>
@@ -66,33 +154,101 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
   return (
     <div className="space-y-5 sm:space-y-8">
       <div>
-        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
-          I Miei Libri
+        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)]">
+          I miei libri
         </h1>
         <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
           Prestiti attivi, richieste in attesa, lista da leggere e storico
         </p>
       </div>
 
+      {/* KPI: numero grande, etichetta leggibile, icona sensata, dettaglio utile */}
+      <div className="grid grid-cols-2 min-[560px]:grid-cols-4 gap-2.5 sm:gap-3" role="list" aria-label="Riepilogo personale">
+        {[
+          {
+            label: 'In lettura',
+            value: inPrestito.length,
+            icon: BookOpen,
+            detail: 'prestiti attivi',
+          },
+          {
+            label: 'Da leggere',
+            value: savedBooks.length,
+            icon: Bookmark,
+            detail: savedBooks.length === 1 ? 'libro salvato' : 'libri salvati',
+          },
+          {
+            label: 'Letti',
+            value: readBooks.length,
+            icon: BookCheck,
+            detail: readBooks.length === 1 ? 'libro finito' : 'libri finiti',
+          },
+          {
+            label: 'Recensioni',
+            value: myReviewsCount,
+            icon: Star,
+            detail: myReviewsCount === 1 ? 'scritta da te' : 'scritte da te',
+          },
+        ].map(({ label, value, icon: Icon, detail, detailClass = '' }, i) => (
+          <motion.div
+            key={label}
+            role="listitem"
+            aria-label={`${label}: ${value}`}
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: reduceMotion ? 0 : i * 0.06, duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+            className="kpi-card px-3 py-3.5 sm:px-4 sm:py-4 text-center min-w-0"
+          >
+            <span aria-hidden="true" className="mx-auto mb-1.5 w-8 h-8 rounded-full bg-[var(--brand-soft)] flex items-center justify-center">
+              <Icon size={16} strokeWidth={2} className="text-[var(--brand-soft-text)]" />
+            </span>
+            <p className="font-display text-[28px] sm:text-[32px] font-extrabold text-[var(--ink-primary)] leading-none tabular-nums">
+              <AnimatedNumber value={value} />
+            </p>
+            <p className="mt-1 text-[11px] sm:text-xs font-bold text-[var(--ink-primary)] leading-tight">{label}</p>
+            <p className={`text-[10px] sm:text-[11px] leading-tight truncate ${detailClass || 'text-[var(--ink-muted)]'}`}>
+              {detail}
+            </p>
+          </motion.div>
+        ))}
+      </div>
+
       {inPrestito.length > 0 && (
-        <section className="space-y-2.5 sm:space-y-3.5">
+        <section aria-label="Libri in lettura" className="space-y-2.5 sm:space-y-3.5">
           <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <Clock size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+            <Clock size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" aria-hidden="true" />
             <span>In lettura ({inPrestito.length})</span>
+            {scadenzeUrgenti > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10.5px] font-extrabold">
+                <AlarmClock size={11} strokeWidth={2.2} aria-hidden="true" />
+                {scadenzeUrgenti} {plural(scadenzeUrgenti, 'scade presto', 'scadono presto')}
+              </span>
+            )}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {inPrestito.map((b) => {
               const scaduto = isScaduto(b.scadenza, now);
-              const remainingMs = Math.max(0, toMillis(b.scadenza) - now);
-              const remainingDays = remainingMs / DAY_MS;
+              const giorni = giorniAllaScadenza(b.scadenza, now);
+              const scadePresto = !scaduto && giorni !== null && giorni <= 3;
+              const remainingDays = Math.max(0, (toMillis(b.scadenza) - now) / DAY_MS);
               const progressRatio = scaduto ? 1 : Math.min(1, Math.max(0.05, remainingDays / 45));
-              const urgent = !scaduto && remainingDays <= 5;
+              const puoChiedereProroga = scaduto || (giorni !== null && giorni <= 7);
+              const prorogaChiesta = prorogaGiaChiesta(b.id);
+              const prorogaInvio = prorogaInInvio === b.id;
               return (
-                <div
+                <motion.div
                   key={b.id}
+                  initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, margin: '-30px' }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 30 }}
                   onClick={() => onSelectBook(b.id)}
                   className={`surface-card-interactive p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3.5 cursor-pointer group ${
-                    scaduto ? 'ring-1 ring-[var(--danger)]/50' : ''
+                    scaduto
+                      ? 'ring-2 ring-[var(--danger)]/60'
+                      : scadePresto
+                      ? 'ring-2 ring-[var(--warn)]/70'
+                      : ''
                   }`}
                 >
                   <div className="flex gap-2.5 sm:gap-3.5 items-center">
@@ -100,10 +256,17 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       src={b.copertina}
                       title={b.titolo}
                       author={b.autore}
+                      genre={b.genere || b.categoria || ''}
                       className="w-15 h-22 sm:w-20 sm:h-28 rounded-xl sm:rounded-2xl shrink-0"
-                      coverClassName="w-12 sm:w-15 aspect-[2/3] rounded-md sm:rounded-lg"
+                      coverClassName="w-[52px] sm:w-15 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1">
+                      {scaduto && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide mb-1 bg-[#DC2626] text-white">
+                          <AlertTriangle size={11} strokeWidth={2.4} aria-hidden="true" />
+                          Scaduto
+                        </span>
+                      )}
                       <h3
                         title={b.titolo}
                         className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
@@ -126,34 +289,43 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     className={`rounded-xl sm:rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 space-y-1.5 sm:space-y-2 ${
                       scaduto
                         ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
+                        : scadePresto
+                        ? 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
                         : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5">
                         {scaduto ? (
                           <>
-                            <AlertTriangle size={13} strokeWidth={2} />
+                            <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
                             Prestito scaduto
                           </>
                         ) : (
                           'Tempo rimanente'
                         )}
                       </span>
-                      <span className="text-xs sm:text-sm font-extrabold tabular-nums">
-                        {tempoRimanente(b.scadenza, now)}
+                      <span className="text-xs sm:text-sm font-extrabold tabular-nums text-right">
+                        {scadenzaLabel(b.scadenza, now)}
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[var(--bg-card-solid)] overflow-hidden">
+                    <div
+                      role="progressbar"
+                      aria-label={`Tempo rimanente per ${b.titolo}: ${scadenzaLabel(b.scadenza, now)}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(progressRatio * 100)}
+                      className="h-2.5 rounded-full bg-[var(--bg-card-solid)] overflow-hidden"
+                    >
                       <motion.div
-                        initial={{ scaleX: 0 }}
+                        initial={reduceMotion ? false : { scaleX: 0 }}
                         animate={{ scaleX: progressRatio }}
-                        transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+                        transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 160, damping: 24 }}
                         style={{
                           transformOrigin: 'left',
                           backgroundColor: scaduto
                             ? 'var(--danger)'
-                            : urgent
+                            : scadePresto
                             ? 'var(--warn)'
                             : 'var(--brand)',
                         }}
@@ -161,7 +333,44 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       />
                     </div>
                   </div>
-                </div>
+
+                  {puoChiedereProroga && (
+                    <button
+                      type="button"
+                      disabled={prorogaChiesta || prorogaInvio}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleChiediProroga(b);
+                      }}
+                      aria-label={
+                        prorogaChiesta
+                          ? `Proroga già richiesta per ${b.titolo}`
+                          : `Chiedi una proroga di ${GIORNI_PROROGA} giorni per ${b.titolo}`
+                      }
+                      className={`w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold btn-press ${
+                        prorogaChiesta
+                          ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
+                          : scadePresto || scaduto
+                          ? 'btn-brand'
+                          : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
+                      }`}
+                    >
+                      {prorogaChiesta ? (
+                        <>
+                          <CheckCircle2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                          Proroga richiesta, in attesa
+                        </>
+                      ) : prorogaInvio ? (
+                        'Invio richiesta…'
+                      ) : (
+                        <>
+                          <CalendarClock size={15} strokeWidth={2.1} aria-hidden="true" />
+                          Chiedi proroga ({GIORNI_PROROGA} giorni)
+                        </>
+                      )}
+                    </button>
+                  )}
+                </motion.div>
               );
             })}
           </div>
@@ -181,10 +390,16 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     className={`inline-block px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold uppercase mb-1 ${
                       r.tipo === 'nuovo_libro'
                         ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
+                        : r.tipo === 'proroga'
+                        ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
                         : 'bg-[var(--warn-soft)] text-[var(--warn-text)]'
                     }`}
                   >
-                    {r.tipo === 'nuovo_libro' ? 'Proposta libro' : 'Richiesta prestito'}
+                    {r.tipo === 'nuovo_libro'
+                      ? 'Proposta libro'
+                      : r.tipo === 'proroga'
+                      ? `Richiesta proroga${r.giorni_richiesti ? ` · +${r.giorni_richiesti} giorni` : ''}`
+                      : 'Richiesta prestito'}
                   </span>
                   <p
                     title={r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
@@ -193,8 +408,116 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     {r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
                   </p>
                 </div>
-                <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold shrink-0">
-                  In revisione
+                <span className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold">
+                    In revisione
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleAnnulla(r.id)}
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] font-bold btn-press"
+                  >
+                    Annulla richiesta
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {waitlistBooks.length > 0 && (
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
+            <BellRing size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+            <span>In coda ({waitlistBooks.length})</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+            {waitlistBooks.map((b) => {
+              const posizione = waitlistPosition(waitlist, b.id, user?.uid);
+              return (
+              <div
+                key={b.id}
+                onClick={() => onSelectBook(b.id)}
+                className="surface-card-interactive p-2.5 sm:p-3.5 flex items-center gap-2.5 sm:gap-3.5 cursor-pointer"
+              >
+                <BookCover src={b.copertina} title={b.titolo} author={b.autore} genre={b.genere || b.categoria || ''} compact className="w-12 aspect-[2/3] rounded-lg shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p title={b.titolo} className="font-display font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate">{b.titolo}</p>
+                  <p className="text-[11px] sm:text-xs text-[var(--ink-muted)] tabular-nums">
+                    {posizione ? `Posizione ${posizione} in coda · ` : ''}
+                    {b.stato === 'disponibile'
+                      ? posizione === 1
+                        ? 'Tornato disponibile, tocca a te!'
+                        : 'Tornato disponibile, ma c’è chi è in coda prima di te'
+                      : `In prestito, ${scadenzaLabel(b.scadenza, now)}`}
+                  </p>
+                </div>
+                <span className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.stato === 'disponibile' && posizione === 1 ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]' : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'}`}>
+                    {b.stato === 'disponibile' && posizione === 1 ? 'Libero' : `Posizione ${posizione ?? '—'}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleWaitlist(b.id);
+                    }}
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] font-bold btn-press"
+                  >
+                    Esci dalla coda
+                  </button>
+                </span>
+              </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {esitiRecenti.length > 0 && (
+        <section className="space-y-2.5 sm:space-y-3.5">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]">
+            Esiti recenti
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+            {esitiRecenti.map((r) => (
+              <div key={r.id} className="surface-card p-3 sm:p-4 flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold uppercase mb-1 ${
+                      r.stato === 'approvato'
+                        ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
+                        : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
+                    }`}
+                  >
+                    {r.tipo === 'nuovo_libro'
+                      ? 'Proposta'
+                      : r.tipo === 'proroga'
+                        ? 'Proroga'
+                        : 'Prestito'}{' '}
+                    {r.stato === 'approvato' ? 'approvata' : 'rifiutata'}
+                  </span>
+                  <p
+                    title={r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
+                    className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] truncate md:whitespace-normal md:line-clamp-2"
+                  >
+                    {r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
+                  </p>
+                  {r.data && (
+                    <p className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      {formatShortDate(r.data)}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                    r.stato === 'approvato'
+                      ? 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
+                      : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
+                  }`}
+                >
+                  {r.stato === 'approvato' ? 'Sì' : 'No'}
                 </span>
               </div>
             ))}
@@ -219,8 +542,9 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   src={b.copertina}
                   title={b.titolo}
                   author={b.autore}
+                  genre={b.genere || b.categoria || ''}
                   compact
-                  className="w-11 sm:w-12 aspect-[2/3] rounded-lg shrink-0"
+                  className="w-12 aspect-[2/3] rounded-lg shrink-0"
                 />
                 <div className="min-w-0 flex-1">
                   <p
@@ -245,12 +569,12 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                 </div>
                 <button
                   type="button"
-                  aria-label="Rimuovi dai salvati"
+                  aria-label={`Rimuovi ${b.titolo} dalla lista Da leggere`}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleWishlist(b.id);
                   }}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--danger-soft)] text-[#E11D48] flex items-center justify-center shrink-0 btn-press"
+                  className="w-11 h-11 rounded-full bg-[var(--danger-soft)] text-[#E11D48] flex items-center justify-center shrink-0 btn-press"
                 >
                   <Heart size={14} className="fill-current" />
                 </button>
@@ -281,6 +605,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       src={b.copertina}
                       title={b.titolo}
                       author={b.autore}
+                  genre={b.genere || b.categoria || ''}
                       compact
                       className="w-11 sm:w-12 aspect-[2/3] rounded-lg"
                     />
@@ -305,10 +630,10 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     <button
                       type="button"
                       onClick={() => onOpenReview(b.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold shrink-0 btn-press"
+                      className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3 py-2 rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold shrink-0 btn-press"
                     >
-                      <PenSquare size={12} />
-                      Vota
+                      <PenSquare size={12} aria-hidden="true" />
+                      Recensisci
                     </button>
                   ) : (
                     <span className="text-[10.5px] sm:text-[11px] font-semibold text-[var(--ok-text)] shrink-0">
@@ -344,6 +669,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                         src={b.copertina}
                         title={b.titolo}
                         author={b.autore}
+                  genre={b.genere || b.categoria || ''}
                         compact
                         className="w-12 sm:w-14 aspect-[2/3] rounded-lg sm:rounded-xl"
                       />
@@ -375,7 +701,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                         {b.stato === 'disponibile'
                           ? 'Disponibile'
                           : scaduto
-                          ? `Scaduto (${tempoRimanente(b.scadenza, now)})`
+                          ? scadenzaLabel(b.scadenza, now)
                           : 'In prestito'}
                       </span>
                     </div>
@@ -384,7 +710,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     <button
                       type="button"
                       onClick={() => onOpenEditBook(b.id)}
-                      className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-semibold btn-press"
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-semibold btn-press"
                     >
                       <Pencil size={12} strokeWidth={1.75} />
                       Modifica scheda

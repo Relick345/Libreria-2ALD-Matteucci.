@@ -40,6 +40,55 @@ function GoogleLogo({ size = 18 }) {
   );
 }
 
+
+/* Scaffale decorativo: dorsi colorati con titoli veri, pura CSS.
+   Sostituisce il vecchio banner viola vuoto su mobile (e riempie
+   l'aside desktop). Puramente decorativo: aria-hidden. */
+const SHELF_BOOKS = [
+  { title: '1984', bg: '#B91C1C', fg: '#FEF2F2', w: 30, h: 78 },
+  { title: 'Dune', bg: '#B45309', fg: '#FFFBEB', w: 34, h: 88 },
+  { title: 'Lo Hobbit', bg: '#166534', fg: '#F0FDF4', w: 32, h: 82 },
+  { title: 'It', bg: '#1E293B', fg: '#F8FAFC', w: 26, h: 72 },
+  { title: 'Orgoglio e pregiudizio', bg: '#9D174D', fg: '#FDF2F8', w: 36, h: 92 },
+  { title: 'Il nome della rosa', bg: '#3730A3', fg: '#EEF2FF', w: 34, h: 86 },
+  { title: 'Harry Potter', bg: '#6D28D9', fg: '#F5F3FF', w: 32, h: 90 },
+  { title: 'Moby Dick', bg: '#0F766E', fg: '#F0FDFA', w: 30, h: 76 },
+];
+
+function ShelfBooks({ className = '' }) {
+  return (
+    <div aria-hidden="true" className={`auth-shelf shelf-hero ${className}`}>
+      <span className="absolute inset-y-0 left-0 z-[5] w-48 bg-gradient-to-r from-[#171233]/90 via-[#171233]/55 to-transparent pointer-events-none" />
+      <p className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 z-10 font-display text-white font-bold text-[15px] sm:text-lg leading-tight">
+        Lo scaffale
+        <br />
+        della tua classe
+      </p>
+      <div className="absolute right-3 sm:right-4 bottom-[7px] z-[1]">
+        <div className="auth-shelf-books">
+          {SHELF_BOOKS.map((book, i) => (
+            <span
+              key={book.title}
+              style={{
+                backgroundColor: book.bg,
+                color: book.fg,
+                width: book.w,
+                height: book.h,
+                transform: i === 3 ? 'rotate(-4deg)' : undefined,
+                transformOrigin: 'bottom center',
+              }}
+              className="shelf-book auth-shelf-book"
+            >
+              <span className="shelf-book-title text-[10px]">{book.title}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+      <span className="auth-shelf-plank" />
+    </div>
+  );
+}
+
 function getInitialRememberMe() {
   try {
     return localStorage.getItem('libreria_remember_me') !== 'false';
@@ -103,7 +152,7 @@ export function AuthScreen({ pwa }) {
   };
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-3.5 sm:px-4 py-5 sm:py-8 pt-safe pb-safe overflow-hidden">
+    <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-3.5 sm:px-4 py-4 sm:py-8 pt-safe pb-safe overflow-hidden">
       <div className="ambient-bg-canvas" aria-hidden="true" />
 
       {/* Quick Theme Switcher top-right */}
@@ -111,7 +160,7 @@ export function AuthScreen({ pwa }) {
         type="button"
         onClick={toggleQuickTheme}
         aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-10 h-10 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-11 h-11 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
@@ -178,7 +227,7 @@ export function AuthScreen({ pwa }) {
               </div>
 
               <p className="text-sm text-[var(--ink-secondary)] leading-relaxed text-pretty">
-                La libreria condivisa della classe, sempre con te: scopri i libri portati dai compagni, prenota in un clic e lascia la tua opinione.
+                La libreria condivisa della classe, sempre con te: scopri i libri portati dai compagni, richiedi un prestito e lascia la tua opinione.
               </p>
 
               <div className="space-y-3.5 pt-1">
@@ -218,15 +267,19 @@ export function AuthScreen({ pwa }) {
               </div>
             </div>
 
-            <p className="text-[11px] font-medium text-[var(--ink-muted)] pt-6 border-t border-[var(--border-subtle)]">
-              Accesso rapido con Google o con la tua email verificata.
-            </p>
+            <div className="pt-6">
+              <ShelfBooks className="h-[118px] rounded-2xl" />
+              <p className="text-[11px] font-medium text-[var(--ink-muted)] pt-4">
+                Accesso rapido con Google o con la tua email verificata.
+              </p>
+            </div>
           </aside>
 
           {/* Form Panel */}
           <div className="lg:col-span-7 p-5 sm:p-8 flex flex-col justify-center">
+            <ShelfBooks className="lg:hidden -mx-5 -mt-5 mb-4 h-[104px] rounded-none" />
             {/* Compact Header (shown on mobile/tablet; crisp section title on PC) */}
-            <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6 lg:hidden">
+            <div className="flex items-center gap-3 sm:gap-4 mb-3.5 sm:mb-6 lg:hidden">
               <div className="relative shrink-0">
                 <div
                   aria-hidden="true"
@@ -283,7 +336,7 @@ export function AuthScreen({ pwa }) {
                         setError('');
                         setResetSentTo('');
                       }}
-                      className={`relative z-10 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-colors btn-press ${
+                      className={`relative z-10 min-h-[44px] py-2.5 sm:py-2.5 rounded-lg sm:rounded-xl text-[13px] sm:text-sm font-semibold transition-colors btn-press ${
                         active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
                       }`}
                     >
@@ -367,7 +420,7 @@ export function AuthScreen({ pwa }) {
                       value={nome}
                       onChange={(e) => setNome(e.target.value)}
                       required
-                      className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                      className="w-full rounded-xl sm:rounded-2xl field-input px-4 min-h-[52px] py-3 sm:py-2.5 rounded-2xl text-sm sm:text-base font-medium"
                     />
                   </motion.div>
                 )}
@@ -396,7 +449,7 @@ export function AuthScreen({ pwa }) {
                     if (resetSentTo) setResetSentTo('');
                   }}
                   required
-                  className="w-full rounded-xl sm:rounded-2xl field-input px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                  className="w-full rounded-xl sm:rounded-2xl field-input px-4 min-h-[52px] py-3 sm:py-2.5 rounded-2xl text-sm sm:text-base font-medium"
                 />
               </div>
 
@@ -425,13 +478,13 @@ export function AuthScreen({ pwa }) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       required
-                      className="w-full rounded-xl sm:rounded-2xl field-input pl-3.5 pr-11 py-2 sm:py-2.5 text-sm sm:text-base font-medium"
+                      className="w-full rounded-xl sm:rounded-2xl field-input pl-4 pr-12 min-h-[52px] py-3 sm:py-2.5 text-sm sm:text-base font-medium"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPwd((v) => !v)}
                       aria-label={showPwd ? 'Nascondi password' : 'Mostra password'}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-[var(--ink-secondary)] btn-press"
                     >
                       {showPwd ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
                     </button>
@@ -440,13 +493,13 @@ export function AuthScreen({ pwa }) {
               )}
 
               {mode !== 'reset' && (
-                <label className="flex items-center gap-2.5 pt-0.5 cursor-pointer select-none group">
+                <label className="flex items-center gap-2.5 min-h-[44px] -my-1 cursor-pointer select-none group">
                   <button
                     type="button"
                     role="checkbox"
                     aria-checked={rememberMe}
                     onClick={() => setRememberMe((v) => !v)}
-                    className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors shrink-0 ${
+                    className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 ${
                       rememberMe
                         ? 'bg-[var(--brand)] text-white shadow-xs'
                         : 'bg-[var(--bg-input)] border border-[var(--border-input)] text-transparent'
@@ -489,7 +542,7 @@ export function AuthScreen({ pwa }) {
                 type="submit"
                 disabled={isBusy}
                 whileTap={{ scale: 0.97 }}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl sm:rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
+                className="w-full min-h-[54px] inline-flex items-center justify-center gap-2 py-3 sm:py-3 px-4 rounded-2xl btn-brand disabled:opacity-60 font-semibold text-sm sm:text-base"
               >
                 <span>
                   {loading
@@ -517,13 +570,10 @@ export function AuthScreen({ pwa }) {
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={pwa.triggerInstall}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 min-h-[44px] py-2 sm:px-4 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
             >
-              <Download size={13} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" />
-              <span>{pwa.canPromptNative ? "Installa l'app" : 'Aggiungi alla Home'}</span>
-              <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                · {pwa.deviceInfo?.osLabel}
-              </span>
+              <Download size={14} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" aria-hidden="true" />
+              <span>{pwa.installLabel || "Installa l'app"}</span>
             </motion.button>
           </div>
         )}

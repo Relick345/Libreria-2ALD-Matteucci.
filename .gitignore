@@ -4,4 +4,3 @@ dist
 *.log
 .env
 .env.*
-firestore.rules

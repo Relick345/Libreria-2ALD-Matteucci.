@@ -66,6 +66,21 @@ export function detectDeviceAndBrowser(
   const platformTab =
     os === 'ios' || os === 'ipados' ? 'ios' : os === 'android' ? 'android' : 'desktop';
 
+  const isAppleMobile = os === 'ios' || os === 'ipados';
+  const isMobile = isAppleMobile || os === 'android';
+  // Etichetta installazione onesta per piattaforma: su iPhone/iPad si
+  // aggiunge alla Home, altrove si installa. Linux/sconosciuto: testo
+  // generico senza suffisso (mai "Aggiungi alla Home · Linux").
+  const installLabel = isAppleMobile
+    ? `Aggiungi alla Home · ${osLabels[os]}`
+    : os === 'android'
+      ? "Installa l'app · Android"
+      : os === 'windows'
+        ? "Installa l'app · Windows"
+        : os === 'macos'
+          ? "Installa l'app · Mac"
+          : "Installa l'app";
+
   return {
     os,
     browser,
@@ -73,7 +88,9 @@ export function detectDeviceAndBrowser(
     osLabel: osLabels[os] || 'Dispositivo',
     browserLabel: browserLabels[browser] || 'Browser',
     platformTab,
-    isAppleMobile: os === 'ios' || os === 'ipados',
+    isAppleMobile,
+    isMobile,
+    installLabel,
   };
 }
 
@@ -165,6 +182,8 @@ export function usePWAInstall() {
     isIOSSafari,
     canPromptNative,
     canInstall,
+    // Pronta da mostrare: prompt nativo = installazione diretta.
+    installLabel: canPromptNative ? "Installa l'app" : deviceInfo.installLabel,
     deviceInfo,
     showGuide,
     setShowGuide,

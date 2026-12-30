@@ -29,16 +29,20 @@ import {
   serverTimestamp,
   arrayUnion,
   getDocs,
+  runTransaction,
 } from '../lib/firebase';
+import { notifyPushEvent, registerLoanReminder } from '../lib/notifications';
 import {
   DAY_MS,
+  normalizeText,
+  sortedWaitlistForBook,
   toMillis,
   compressImage,
   validateRegistrationInput,
   verifyEmailRealDomain,
 } from '../lib/utils';
 
-const LibraryContext = createContext(null);
+export const LibraryContext = createContext(null);
 
 const PAGE_LOAD_TIME = Date.now();
 
@@ -73,9 +77,13 @@ export function LibraryProvider({ children }) {
     ruolo: 'utente',
   });
   const [isLoaded, setIsLoaded] = useState(false);
+  const [booksLoaded, setBooksLoaded] = useState(false);
+  const [dataError, setDataError] = useState(null);
+  const [myRequests, setMyRequests] = useState([]);
 
   const [books, setBooks] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [waitlist, setWaitlist] = useState([]);
   const [users, setUsers] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [comments, setComments] = useState([]);
@@ -151,12 +159,16 @@ export function LibraryProvider({ children }) {
       clearSubs();
       setUser(fbUser);
       setIsLoaded(false);
+      setBooksLoaded(false);
+      setDataError(null);
+      setMyRequests([]);
       isLoadedRef.current = false;
 
       if (!fbUser) {
         setUserData({ libri_letti: [], badge: null, volte_admin: 0, ruolo: 'utente' });
         setBooks([]);
         setRequests([]);
+        setWaitlist([]);
         setUsers([]);
         setReviews([]);
         setComments([]);
@@ -239,8 +251,12 @@ export function LibraryProvider({ children }) {
           collection(db, 'libri'),
           (snap) => {
             setBooks(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+            setBooksLoaded(true);
+            setDataError(null);
           },
-          () => {}
+          (err) => {
+            setDataError(err?.message || 'Impossibile caricare il catalogo.');
+          }
         )
       );
 
@@ -285,6 +301,36 @@ export function LibraryProvider({ children }) {
           query(collection(db, 'richieste'), where('stato', '==', 'in_attesa')),
           (snap) => {
             setRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          },
+          () => {}
+        )
+      );
+
+      // Coda "avvisami quando torna": documenti separati dalle richieste
+      // di prestito (tipo 'coda', stato 'in_coda'), cosi' l'admin non li vede
+      // tra le richieste da approvare e i dati esistenti non cambiano.
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'richieste'), where('stato', '==', 'in_coda')),
+          (snap) => {
+            setWaitlist(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          },
+          () => {}
+        )
+      );
+
+      // Tutte le richieste dell'utente (in attesa, in coda, approvate,
+      // rifiutate) per la sezione "Esiti recenti": equality singola su
+      // richiedente_uid, nessun indice composto richiesto.
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'richieste'), where('richiedente_uid', '==', fbUser.uid)),
+          (snap) => {
+            setMyRequests(
+              snap.docs
+                .map((d) => ({ id: d.id, ...d.data() }))
+                .sort((a, b) => toMillis(b.data) - toMillis(a.data))
+            );
           },
           () => {}
         )
@@ -649,33 +695,192 @@ export function LibraryProvider({ children }) {
   };
 
   // --- BOOKS & LOANS ---
+  // ID deterministici per le richieste: stesso utente+libro = stesso
+  // documento su ogni dispositivo, niente doppioni da doppio tap/multi-device.
+  // Una richiesta precedente rifiutata/approvata viene sovrascritta (ricreata).
   const richiediPrestito = async (libroId) => {
-    const book = books.find((b) => b.id === libroId);
-    if (!book) return;
-    const giaRichiesto = requests.some(
-      (r) =>
-        r.tipo === 'prestito' &&
-        r.libroId === libroId &&
-        r.richiedente_uid === user.uid &&
-        r.stato === 'in_attesa'
-    );
-    if (giaRichiesto) {
+    if (!user) throw new Error('Devi accedere per richiedere un prestito.');
+    if (
+      requests.some(
+        (r) =>
+          r.tipo === 'prestito' &&
+          r.libroId === libroId &&
+          r.richiedente_uid === user.uid &&
+          r.stato === 'in_attesa' &&
+          r.id !== `prestito_${user.uid}_${libroId}`
+      )
+    ) {
       toast.info('Hai già una richiesta in attesa per questo libro.');
       return;
     }
-    await addDoc(collection(db, 'richieste'), {
-      tipo: 'prestito',
-      stato: 'in_attesa',
-      libroId,
-      titolo: book.titolo,
-      richiedente: userData.nome || user.displayName || 'Utente',
-      richiedente_uid: user.uid,
-      data: serverTimestamp(),
+    const reqRef = doc(db, 'richieste', `prestito_${user.uid}_${libroId}`);
+    const bookRef = doc(db, 'libri', libroId);
+    let titolo = '';
+    let giaInAttesa = false;
+    await runTransaction(db, async (tx) => {
+      const [bookSnap, reqSnap] = await Promise.all([tx.get(bookRef), tx.get(reqRef)]);
+      if (!bookSnap.exists()) throw new Error('Questo libro non esiste più nel catalogo.');
+      const book = bookSnap.data();
+      titolo = book.titolo || '';
+      if (book.noleggiato_da_uid === user.uid) {
+        throw new Error('Questo libro è già in prestito a te.');
+      }
+      const disponibile =
+        (book.stato === 'disponibile' || book.stato == null) && !book.noleggiato_da_uid;
+      if (!disponibile) {
+        throw new Error(
+          `"${titolo}" è in prestito${book.noleggiato_da ? ` a ${book.noleggiato_da}` : ''}: mettiti in coda per essere avvisato quando torna.`
+        );
+      }
+      if (reqSnap.exists() && reqSnap.data().stato === 'in_attesa') {
+        giaInAttesa = true;
+        return;
+      }
+      tx.set(reqRef, {
+        tipo: 'prestito',
+        stato: 'in_attesa',
+        libroId,
+        titolo,
+        richiedente: userData.nome || user.displayName || 'Utente',
+        richiedente_uid: user.uid,
+        data: serverTimestamp(),
+      });
     });
-    toast.success(`Richiesta inviata per "${book.titolo}"`);
+    if (giaInAttesa) {
+      toast.info('Hai già una richiesta in attesa per questo libro.');
+      return;
+    }
+    toast.success(`Richiesta inviata per "${titolo}"`);
   };
 
-  const inviaProposta = async ({ titolo, autore, data_pubblicazione, trama, file, url_copertina }) => {
+  const toggleWaitlist = async (libroId) => {
+    const book = books.find((b) => b.id === libroId);
+    if (!book || !user) return;
+    if (book.noleggiato_da_uid === user.uid) {
+      toast.info('Questo libro è già in prestito a te: non serve la coda.');
+      return;
+    }
+    // Uscita: rimuove sia l'ID deterministico sia eventuali vecchie
+    // iscrizioni con ID casuale dello stesso utente per questo libro.
+    const mine = waitlist.filter(
+      (w) => w.tipo === 'coda' && w.libroId === libroId && w.richiedente_uid === user.uid
+    );
+    try {
+      if (mine.length > 0) {
+        await Promise.all(mine.map((w) => deleteDoc(doc(db, 'richieste', w.id))));
+        toast.info(`Rimosso dalla coda per "${book.titolo}"`);
+        return;
+      }
+      const codaRef = doc(db, 'richieste', `coda_${user.uid}_${libroId}`);
+      let giaInCoda = false;
+      await runTransaction(db, async (tx) => {
+        const [bookSnap, codaSnap] = await Promise.all([tx.get(doc(db, 'libri', libroId)), tx.get(codaRef)]);
+        if (!bookSnap.exists()) throw new Error('Questo libro non esiste più nel catalogo.');
+        if (codaSnap.exists() && codaSnap.data().stato === 'in_coda') {
+          giaInCoda = true;
+          return;
+        }
+        tx.set(codaRef, {
+          tipo: 'coda',
+          stato: 'in_coda',
+          libroId,
+          titolo: bookSnap.data().titolo || book.titolo,
+          richiedente: userData.nome || user.displayName || 'Utente',
+          richiedente_uid: user.uid,
+          data: serverTimestamp(),
+        });
+      });
+      if (giaInCoda) {
+        toast.info(`Sei già in coda per "${book.titolo}"`);
+        return;
+      }
+      const posizione = sortedWaitlistForBook(waitlist, libroId).length + 1;
+      toast.success(
+        `Sei in coda per "${book.titolo}" (posizione ${posizione}): avvisiamo prima chi è davanti a te, poi te quando toccherà a te.`
+      );
+    } catch (err) {
+      toast.error(err.message || 'Errore con la coda. Riprova.');
+    }
+  };
+
+  const richiediProroga = async (libroId, giorni = 14) => {
+    if (!user) throw new Error('Devi accedere per chiedere una proroga.');
+    if (
+      requests.some(
+        (r) =>
+          r.tipo === 'proroga' &&
+          r.libroId === libroId &&
+          r.richiedente_uid === user.uid &&
+          r.stato === 'in_attesa' &&
+          r.id !== `proroga_${user.uid}_${libroId}`
+      )
+    ) {
+      toast.info('Hai già una proroga in attesa per questo libro.');
+      return;
+    }
+    const g = Math.max(1, Math.min(60, parseInt(giorni, 10) || 14));
+    const reqRef = doc(db, 'richieste', `proroga_${user.uid}_${libroId}`);
+    let titolo = '';
+    let giaInAttesa = false;
+    await runTransaction(db, async (tx) => {
+      const [bookSnap, reqSnap] = await Promise.all([tx.get(doc(db, 'libri', libroId)), tx.get(reqRef)]);
+      if (!bookSnap.exists()) throw new Error('Questo libro non esiste più nel catalogo.');
+      const book = bookSnap.data();
+      titolo = book.titolo || '';
+      if (book.noleggiato_da_uid !== user.uid) {
+        throw new Error('Puoi chiedere la proroga solo per un libro in prestito a te.');
+      }
+      if (reqSnap.exists() && reqSnap.data().stato === 'in_attesa') {
+        giaInAttesa = true;
+        return;
+      }
+      tx.set(reqRef, {
+        tipo: 'proroga',
+        stato: 'in_attesa',
+        libroId,
+        titolo,
+        richiedente: userData.nome || user.displayName || 'Utente',
+        richiedente_uid: user.uid,
+        scadenza_attuale: toMillis(book.scadenza) || null,
+        giorni_richiesti: g,
+        data: serverTimestamp(),
+      });
+    });
+    if (giaInAttesa) {
+      toast.info('Hai già una proroga in attesa per questo libro.');
+      return;
+    }
+    toast.success(`Proroga richiesta per «${titolo}»: decide l'amministratore`);
+  };
+
+  // Annulla una propria richiesta in attesa / esce dalla coda.
+  const annullaRichiesta = async (reqId) => {
+    const req =
+      myRequests.find((r) => r.id === reqId) ||
+      requests.find((r) => r.id === reqId) ||
+      waitlist.find((r) => r.id === reqId);
+    if (req && req.richiedente_uid !== user?.uid) {
+      throw new Error('Puoi annullare solo le tue richieste.');
+    }
+    if (req && req.stato !== 'in_attesa' && req.stato !== 'in_coda') {
+      throw new Error('Questa richiesta è già stata decisa: non si può annullare.');
+    }
+    await deleteDoc(doc(db, 'richieste', reqId));
+    toast.info(req?.stato === 'in_coda' ? 'Sei uscito dalla coda.' : 'Richiesta annullata.');
+  };
+
+  const inviaProposta = async ({ titolo, autore, data_pubblicazione, trama, genere, file, url_copertina }) => {
+    const cleanTitolo = (titolo || '').trim();
+    const cleanAutore = (autore || '').trim();
+    if (!cleanTitolo || !cleanAutore) throw new Error('Titolo e autore sono obbligatori.');
+    const duplicato = books.find(
+      (b) =>
+        normalizeText(b.titolo) === normalizeText(cleanTitolo) &&
+        normalizeText(b.autore) === normalizeText(cleanAutore)
+    );
+    if (duplicato) {
+      throw new Error(`"${duplicato.titolo}" di ${duplicato.autore} è già in catalogo: non serve proporlo di nuovo.`);
+    }
     let copUrl = (url_copertina || '').trim();
     if (file) {
       copUrl = await compressImage(file, 260, 390, 0.58, false, 32_000);
@@ -687,9 +892,10 @@ export function LibraryProvider({ children }) {
       richiedente_uid: user.uid,
       data: serverTimestamp(),
       dati: {
-        titolo: titolo.trim(),
-        autore: autore.trim(),
+        titolo: cleanTitolo,
+        autore: cleanAutore,
         trama: (trama || '').trim(),
+        genere: (genere || '').trim(),
         data_pubblicazione: (data_pubblicazione || '').trim(),
         copertina: copUrl,
       },
@@ -698,7 +904,20 @@ export function LibraryProvider({ children }) {
   };
 
   const inviaRecensione = async ({ libroId, voto, commento, file, gifUrl }) => {
-    if (!voto) throw new Error('Seleziona una valutazione da 1 a 5 stelle.');
+    const votoNum = Number(voto);
+    if (!Number.isInteger(votoNum) || votoNum < 1 || votoNum > 5) {
+      throw new Error('Seleziona una valutazione da 1 a 5 stelle.');
+    }
+    if (reviews.some((r) => r.libroId === libroId && r.uid === user.uid)) {
+      throw new Error('Hai già recensito questo libro: una recensione a testa, così la media resta onesta.');
+    }
+    // Controllo fresco anche per recensioni vecchie con ID casuale.
+    const dupSnap = await getDocs(
+      query(collection(db, 'recensioni'), where('libroId', '==', libroId), where('uid', '==', user.uid))
+    );
+    if (!dupSnap.empty) {
+      throw new Error('Hai già recensito questo libro: una recensione a testa, così la media resta onesta.');
+    }
     let fotoUrl = '';
     if (file) {
       fotoUrl = await compressImage(file, 420, 420, 0.55, false, 42_000);
@@ -706,23 +925,31 @@ export function LibraryProvider({ children }) {
     const libro = books.find((b) => b.id === libroId);
     const existing = reviews.filter((r) => r.libroId === libroId && Number(r.voto) >= 1);
     const nextCount = existing.length + 1;
-    const sum = existing.reduce((acc, r) => acc + Number(r.voto), 0) + Number(voto);
+    const sum = existing.reduce((acc, r) => acc + Number(r.voto), 0) + votoNum;
     const nextAvg = sum / nextCount;
 
-    await addDoc(collection(db, 'recensioni'), {
-      libroId,
-      libroTitolo: libro?.titolo || '',
-      uid: user.uid,
-      nomeUtente: userData.nome || user.displayName || 'Utente',
-      avatar: userData.avatar || null,
-      badgeUtente: userData.badge || '',
-      voto: Number(voto),
-      commento: (commento || '').trim(),
-      gifUrl: gifUrl || '',
-      fotoUrl,
-      data: serverTimestamp(),
-      upvotes: [],
-      downvotes: [],
+    // ID deterministico: doppio tap / multi-device non crea doppioni.
+    const recRef = doc(db, 'recensioni', `recensione_${user.uid}_${libroId}`);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(recRef);
+      if (snap.exists()) {
+        throw new Error('Hai già recensito questo libro: una recensione a testa, così la media resta onesta.');
+      }
+      tx.set(recRef, {
+        libroId,
+        libroTitolo: libro?.titolo || '',
+        uid: user.uid,
+        nomeUtente: userData.nome || user.displayName || 'Utente',
+        avatar: userData.avatar || null,
+        badgeUtente: userData.badge || '',
+        voto: votoNum,
+        commento: (commento || '').trim(),
+        gifUrl: gifUrl || '',
+        fotoUrl,
+        data: serverTimestamp(),
+        upvotes: [],
+        downvotes: [],
+      });
     });
 
     if (isAdmin && libro) {
@@ -807,37 +1034,163 @@ export function LibraryProvider({ children }) {
 
   // --- ADMIN ACTIONS ---
   const approvaProposta = async (reqId) => {
-    const req = requests.find((x) => x.id === reqId);
-    if (!req) return;
-    await addDoc(collection(db, 'libri'), {
-      ...req.dati,
-      stato: 'disponibile',
-      rating_media: 0,
-      numero_recensioni: 0,
-      caricato_da: req.richiedente,
-      caricato_da_uid: req.richiedente_uid,
-      data_aggiunta: serverTimestamp(),
+    // Transazione con rilettura fresca + ID libro deterministico
+    // (proposta_<reqId>): doppio tap o due admin insieme non duplicano.
+    const reqRef = doc(db, 'richieste', reqId);
+    const bookRef = doc(db, 'libri', `proposta_${reqId}`);
+    let approved = null;
+    await runTransaction(db, async (tx) => {
+      const [reqSnap, bookSnap] = await Promise.all([tx.get(reqRef), tx.get(bookRef)]);
+      if (!reqSnap.exists()) throw new Error('Richiesta non trovata: forse è già stata gestita.');
+      const req = reqSnap.data();
+      if (req.tipo !== 'nuovo_libro') throw new Error('Questa non è una proposta di nuovo libro.');
+      if (req.stato !== 'in_attesa') {
+        throw new Error(`Richiesta già ${req.stato === 'approvato' ? 'approvata' : 'rifiutata'}: niente da fare.`);
+      }
+      if (bookSnap.exists()) throw new Error('Questo libro è già stato aggiunto al catalogo.');
+      tx.set(bookRef, {
+        ...req.dati,
+        genere: (req.dati?.genere || '').trim(),
+        stato: 'disponibile',
+        noleggiato_da: null,
+        noleggiato_da_uid: null,
+        scadenza: null,
+        rating_media: 0,
+        numero_recensioni: 0,
+        caricato_da: req.richiedente,
+        caricato_da_uid: req.richiedente_uid,
+        data_aggiunta: serverTimestamp(),
+      });
+      tx.update(reqRef, { stato: 'approvato' });
+      approved = req;
     });
-    await updateDoc(doc(db, 'richieste', reqId), { stato: 'approvato' });
-    toast.success(`"${req.dati?.titolo}" aggiunto al catalogo`);
+    notifyPushEvent({
+      uids: [approved.richiedente_uid],
+      title: 'Libro aggiunto al catalogo',
+      body: `"${approved.dati?.titolo}" è ora in Libreria 2ALD.`,
+      tab: 'catalogo',
+      bookId: bookRef.id,
+    });
+    toast.success(`"${approved.dati?.titolo}" aggiunto al catalogo`);
   };
 
   const approvaPrestito = async (reqId, giorni = 30) => {
-    const req = requests.find((x) => x.id === reqId);
-    if (!req) return;
-    const g = Math.max(1, parseInt(giorni, 10) || 30);
-    await updateDoc(doc(db, 'libri', req.libroId), {
-      stato: 'noleggiato',
-      noleggiato_da: req.richiedente,
-      noleggiato_da_uid: req.richiedente_uid,
-      scadenza: Date.now() + g * DAY_MS,
+    // Transazione atomica libro+richiesta con rilettura fresca: se nel
+    // frattempo il libro è stato prestato a un altro (o la richiesta già
+    // decisa) l'approvazione fallisce con errore chiaro, senza sovrascrivere.
+    const reqRef = doc(db, 'richieste', reqId);
+    let approved = null;
+    await runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) throw new Error('Richiesta non trovata: forse è già stata gestita.');
+      const req = reqSnap.data();
+      if (req.tipo !== 'prestito' && req.tipo !== 'proroga') {
+        throw new Error('Questa richiesta non è un prestito né una proroga.');
+      }
+      if (req.stato !== 'in_attesa') {
+        throw new Error(`Richiesta già ${req.stato === 'approvato' ? 'approvata' : 'rifiutata'}: niente da fare.`);
+      }
+      if (!req.libroId) throw new Error('Richiesta senza libro collegato.');
+      const bookRef = doc(db, 'libri', req.libroId);
+      const bookSnap = await tx.get(bookRef);
+      if (!bookSnap.exists()) throw new Error('Il libro di questa richiesta non esiste più nel catalogo.');
+      const book = bookSnap.data();
+      const isProroga = req.tipo === 'proroga';
+      if (isProroga) {
+        if (book.noleggiato_da_uid !== req.richiedente_uid) {
+          throw new Error(
+            `Proroga impossibile: "${book.titolo}" non è più in prestito a ${req.richiedente}.`
+          );
+        }
+      } else {
+        const disponibile =
+          (book.stato === 'disponibile' || book.stato == null) && !book.noleggiato_da_uid;
+        if (!disponibile) {
+          throw new Error(
+            `Impossibile approvare: "${book.titolo}" è già in prestito${book.noleggiato_da ? ` a ${book.noleggiato_da}` : ''}. Rifiuta la richiesta o aspetta la restituzione.`
+          );
+        }
+      }
+      const g = Math.max(
+        1,
+        Math.min(365, parseInt(isProroga ? (req.giorni_richiesti ?? giorni) : giorni, 10) || 30)
+      );
+      const base = isProroga
+        ? Math.max(Date.now(), toMillis(book.scadenza) || Number(req.scadenza_attuale) || 0)
+        : Date.now();
+      const scadenza = base + g * DAY_MS;
+      tx.update(bookRef, {
+        stato: 'noleggiato',
+        noleggiato_da: req.richiedente,
+        noleggiato_da_uid: req.richiedente_uid,
+        scadenza,
+      });
+      tx.update(reqRef, { stato: 'approvato' });
+      // Chi ottiene il prestito esce dalla coda per quel libro
+      // (ID deterministico + eventuali vecchie iscrizioni casuali note).
+      if (!isProroga) {
+        const codaDeterministica = `coda_${req.richiedente_uid}_${req.libroId}`;
+        tx.delete(doc(db, 'richieste', codaDeterministica));
+        for (const w of waitlist) {
+          if (
+            w.libroId === req.libroId &&
+            w.richiedente_uid === req.richiedente_uid &&
+            w.id !== codaDeterministica
+          ) {
+            tx.delete(doc(db, 'richieste', w.id));
+          }
+        }
+      }
+      approved = { req, book, isProroga, g, scadenza };
     });
-    await updateDoc(doc(db, 'richieste', reqId), { stato: 'approvato' });
-    toast.success(`Prestito approvato (${g} giorni)`);
+    const { req, book, isProroga, g, scadenza } = approved;
+    const titoloLibro = req.titolo || book.titolo || 'Il libro';
+    notifyPushEvent({
+      uids: [req.richiedente_uid],
+      title: isProroga ? 'Proroga approvata' : 'Prestito approvato',
+      body: isProroga
+        ? `"${titoloLibro}": +${g} giorni.`
+        : `"${titoloLibro}" è tuo per ${g} giorni. Buona lettura!`,
+      tab: 'prestiti',
+      bookId: req.libroId,
+    });
+    registerLoanReminder({
+      uid: req.richiedente_uid,
+      titolo: titoloLibro,
+      scadenza,
+      bookId: req.libroId,
+    });
+    toast.success(isProroga ? `Proroga approvata (+${g} giorni)` : `Prestito approvato (${g} giorni)`);
   };
 
   const rifiutaRichiesta = async (reqId) => {
-    await updateDoc(doc(db, 'richieste', reqId), { stato: 'rifiutato' });
+    const reqRef = doc(db, 'richieste', reqId);
+    let refused = null;
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(reqRef);
+      if (!snap.exists()) throw new Error('Richiesta non trovata: forse è già stata gestita.');
+      const req = snap.data();
+      if (req.stato !== 'in_attesa') {
+        throw new Error(`Richiesta già ${req.stato === 'approvato' ? 'approvata' : 'rifiutata'}: niente da fare.`);
+      }
+      tx.update(reqRef, { stato: 'rifiutato' });
+      refused = req;
+    });
+    if (refused?.richiedente_uid) {
+      const titoloLibro = refused.titolo || refused.dati?.titolo || 'Il libro';
+      notifyPushEvent({
+        uids: [refused.richiedente_uid],
+        title:
+          refused.tipo === 'proroga'
+            ? 'Proroga non approvata'
+            : refused.tipo === 'nuovo_libro'
+              ? 'Proposta non approvata'
+              : 'Prestito non approvato',
+        body: `La richiesta per "${titoloLibro}" non è stata approvata.`,
+        tab: 'prestiti',
+        bookId: refused.libroId || '',
+      });
+    }
     toast.info('Richiesta rifiutata');
   };
 
@@ -854,6 +1207,18 @@ export function LibraryProvider({ children }) {
       noleggiato_da_uid: null,
       scadenza: null,
     });
+    // Avvisa solo il primo in coda (per data di iscrizione): gli altri
+    // riceveranno l'avviso quando toccherà a loro, niente corse ingiuste.
+    const primoInCoda = sortedWaitlistForBook(waitlist, libroId).find((w) => w.richiedente_uid);
+    if (primoInCoda) {
+      notifyPushEvent({
+        uids: [primoInCoda.richiedente_uid],
+        title: 'Libro tornato disponibile',
+        body: `"${b?.titolo || 'Il libro che aspettavi'}" è di nuovo in libreria e sei il primo in coda: richiedilo ora!`,
+        tab: 'catalogo',
+        bookId: libroId,
+      });
+    }
     toast.success('Libro restituito e tornato disponibile');
   };
 
@@ -868,7 +1233,7 @@ export function LibraryProvider({ children }) {
     toast.success(g > 0 ? `Prestito esteso di ${g} giorni` : `Prestito ridotto di ${Math.abs(g)} giorni`);
   };
 
-  const salvaModificaLibro = async (libroId, { titolo, autore, data_pubblicazione, trama, file, url_copertina }) => {
+  const salvaModificaLibro = async (libroId, { titolo, autore, data_pubblicazione, trama, genere, file, url_copertina }) => {
     const libro = books.find((x) => x.id === libroId);
     if (!libro) throw new Error('Libro non trovato.');
     if (!isAdmin) {
@@ -886,6 +1251,7 @@ export function LibraryProvider({ children }) {
       titolo: titolo.trim(),
       autore: autore.trim(),
       trama: (trama || '').trim(),
+      genere: genere !== undefined ? (genere || '').trim() : libro.genere || '',
       data_pubblicazione: (data_pubblicazione || '').trim(),
       copertina: copUrl,
     });
@@ -901,10 +1267,21 @@ export function LibraryProvider({ children }) {
         await deleteDoc(doc(db, 'commenti', c.id)).catch(() => {});
       }
     }
-    for (const req of requests.filter((r) => r.libroId === libroId)) {
-      await deleteDoc(doc(db, 'richieste', req.id)).catch(() => {});
+    // Tutte le richieste collegate: prestiti, proroghe e coda "avvisami"
+    // (query fresca, non solo quelle in attesa già caricate in locale).
+    const reqIds = new Set(
+      [...requests, ...waitlist].filter((r) => r.libroId === libroId).map((r) => r.id)
+    );
+    try {
+      const snap = await getDocs(query(collection(db, 'richieste'), where('libroId', '==', libroId)));
+      snap.forEach((d) => reqIds.add(d.id));
+    } catch {
+      // se la query fallisce restano almeno quelle note in locale
     }
-    toast.success('Libro e discussioni collegate eliminati');
+    for (const reqId of reqIds) {
+      await deleteDoc(doc(db, 'richieste', reqId)).catch(() => {});
+    }
+    toast.success('Libro, discussioni e richieste collegate eliminati');
   };
 
   const modificaUtente = async (uid, nuovoNome) => {
@@ -1026,28 +1403,24 @@ export function LibraryProvider({ children }) {
 
   const miracoloApprovazione = async () => {
     if (!isGod) return;
-    for (const r of requests) {
-      if (r.tipo === 'nuovo_libro') {
-        await addDoc(collection(db, 'libri'), {
-          ...r.dati,
-          stato: 'disponibile',
-          rating_media: 0,
-          numero_recensioni: 0,
-          caricato_da: r.richiedente,
-          caricato_da_uid: r.richiedente_uid,
-          data_aggiunta: serverTimestamp(),
-        });
-      } else if (r.tipo === 'prestito') {
-        await updateDoc(doc(db, 'libri', r.libroId), {
-          stato: 'noleggiato',
-          noleggiato_da: r.richiedente,
-          noleggiato_da_uid: r.richiedente_uid,
-          scadenza: Date.now() + 30 * DAY_MS,
-        });
+    // Passa dalle approvazioni normali (guardie + transazioni): le
+    // richieste non più approvabili vengono saltate, non forzate.
+    let ok = 0;
+    let saltate = 0;
+    for (const r of [...requests]) {
+      try {
+        if (r.tipo === 'nuovo_libro') await approvaProposta(r.id);
+        else await approvaPrestito(r.id, r.tipo === 'proroga' ? r.giorni_richiesti : 30);
+        ok += 1;
+      } catch {
+        saltate += 1;
       }
-      await updateDoc(doc(db, 'richieste', r.id), { stato: 'approvato' });
     }
-    toast.success('Tutte le richieste approvate');
+    toast.success(
+      saltate > 0
+        ? `Approvate ${ok} richieste, ${saltate} saltate perché non più valide`
+        : `Tutte le richieste approvate (${ok})`
+    );
   };
 
   const amnistiaGenerale = async () => {
@@ -1100,11 +1473,14 @@ export function LibraryProvider({ children }) {
     authReady,
     user,
     userData,
-    isLoaded,
+    isLoaded: isLoaded && booksLoaded,
+    dataError,
+    myRequests,
     isAdmin,
     isGod,
     books,
     requests,
+    waitlist,
     users,
     usersMap,
     reviews,
@@ -1131,6 +1507,9 @@ export function LibraryProvider({ children }) {
     logout,
     saveProfile,
     richiediPrestito,
+    richiediProroga,
+    annullaRichiesta,
+    toggleWaitlist,
     inviaProposta,
     inviaRecensione,
     eliminaRecensione,

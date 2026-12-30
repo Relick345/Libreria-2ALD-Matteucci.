@@ -11,6 +11,7 @@ export function EditBookModal({ bookId, onClose }) {
   const [titolo, setTitolo] = useState('');
   const [autore, setAutore] = useState('');
   const [anno, setAnno] = useState('');
+  const [genere, setGenere] = useState('');
   const [trama, setTrama] = useState('');
   const [urlCopertina, setUrlCopertina] = useState('');
   const [file, setFile] = useState(null);
@@ -22,6 +23,7 @@ export function EditBookModal({ bookId, onClose }) {
     setTitolo(book.titolo || '');
     setAutore(book.autore || '');
     setAnno(book.data_pubblicazione || '');
+    setGenere(book.genere || book.categoria || '');
     setTrama(book.trama || '');
     setUrlCopertina('');
     setFile(null);
@@ -70,6 +72,7 @@ export function EditBookModal({ bookId, onClose }) {
         autore,
         data_pubblicazione: anno,
         trama,
+        genere,
         file,
         url_copertina: urlCopertina,
       });
@@ -151,6 +154,20 @@ export function EditBookModal({ bookId, onClose }) {
                 className="w-full rounded-xl field-input px-3.5 py-2.5 text-base font-medium tabular-nums"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="edit-genere" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5">
+              Genere
+            </label>
+            <input
+              id="edit-genere"
+              type="text"
+              value={genere}
+              onChange={(e) => setGenere(e.target.value)}
+              placeholder="Es. Fantasy, Giallo, Romanzo…"
+              className="w-full rounded-xl field-input px-3.5 py-2.5 text-base font-medium"
+            />
           </div>
 
           <div>
