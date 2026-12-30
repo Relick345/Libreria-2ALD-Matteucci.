@@ -145,7 +145,11 @@ async function workerPost(path, body) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    throw new Error(`Server notifiche: errore ${res.status}.`);
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(`Server notifiche: errore ${res.status}.`);
+    err.status = res.status;
+    err.code = data?.error || '';
+    throw err;
   }
   return res.json().catch(() => ({}));
 }
@@ -257,6 +261,23 @@ export async function disableNotifications(uid) {
     window.localStorage.removeItem(LOCAL_DEVICE_KEY);
   } catch {}
   return { remaining: 0 };
+}
+
+/**
+ * Notifica di prova a se stessi: POST /notify/self con ID token
+ * Firebase. Il Worker invia solo all'uid del token (mai a altri) con
+ * rate limit stretto. Ritorna { sent, devices }: sent = push accettate
+ * dai servizi push, devices = dispositivi registrati per l'utente.
+ */
+export async function sendTestNotification() {
+  if (!isPushConfigured()) {
+    throw new Error('Notifiche non ancora configurate dall’admin.');
+  }
+  const result = await workerPost('/notify/self', {});
+  return {
+    sent: Number(result?.sent) || 0,
+    devices: Number(result?.devices) || 0,
+  };
 }
 
 /**

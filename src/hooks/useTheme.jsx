@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 
 const ThemeContext = createContext(null);
 
@@ -17,6 +18,36 @@ export const ACCENT_OPTIONS = [
 function getSystemTheme() {
   if (typeof window === 'undefined') return 'light';
   return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+}
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+/* Applica tema/accento al DOM in modo sincrono. Serve dentro la callback
+   di startViewTransition: lo snapshot "nuovo" deve gia' vedere i colori
+   nuovi, quindi non possiamo aspettare l'useEffect post-render. */
+function applyThemeToDom(resolvedTheme, accent) {
+  const root = document.documentElement;
+  root.dataset.theme = resolvedTheme;
+  root.dataset.accent = accent;
+  root.style.colorScheme = resolvedTheme;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#0B0F1A' : '#F6F8FC');
+  }
+}
+
+/* Origine del reveal circolare: il punto del toggle premuto (header o
+   AuthScreen passano l'evento click). Click da tastiera (detail 0,
+   coordinate 0,0) o chiamate senza evento (profilo): centro in alto. */
+function setRevealOrigin(event) {
+  const root = document.documentElement;
+  const hasPoint =
+    event && typeof event.clientX === 'number' && event.detail !== 0 &&
+    (event.clientX > 0 || event.clientY > 0);
+  root.style.setProperty('--theme-x', hasPoint ? `${event.clientX}px` : '50%');
+  root.style.setProperty('--theme-y', hasPoint ? `${event.clientY}px` : '12%');
 }
 
 export function ThemeProvider({ children }) {
@@ -39,6 +70,8 @@ export function ThemeProvider({ children }) {
   });
 
   const [systemTheme, setSystemTheme] = useState(getSystemTheme);
+  const animatingRef = useRef(false);
+  const fallbackTimerRef = useRef(null);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -50,39 +83,101 @@ export function ThemeProvider({ children }) {
 
   const resolvedTheme = themeMode === 'system' ? systemTheme : themeMode;
 
+  // Copre primo mount e cambi di tema di sistema (mode "system"):
+  // applicazione diretta, nessuna animazione a sorpresa.
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = resolvedTheme;
-    root.dataset.accent = accent;
-    root.style.colorScheme = resolvedTheme;
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#0B0F1A' : '#F6F8FC');
-    }
+    applyThemeToDom(resolvedTheme, accent);
   }, [resolvedTheme, accent]);
 
-  const setThemeMode = useCallback((mode) => {
-    setThemeModeState(mode);
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {
-      // ignore
+  useEffect(() => () => clearTimeout(fallbackTimerRef.current), []);
+
+  /* Esegue il cambio (state + DOM) con transizione:
+     - View Transitions API: reveal circolare dal toggle, snapshot
+       dell'intera pagina (niente flash, niente layout shift).
+     - Fallback: classe .theme-animating per ~450ms, transizioni CSS
+       solo su colori/superfici (vedi index.css).
+     - prefers-reduced-motion: cambio istantaneo. */
+  const runThemeChange = useCallback((apply, nextResolved, nextAccent, event) => {
+    const commit = () => {
+      flushSync(apply);
+      applyThemeToDom(nextResolved, nextAccent);
+    };
+
+    if (prefersReducedMotion() || animatingRef.current) {
+      commit();
+      return;
     }
+
+    if (typeof document !== 'undefined' && document.startViewTransition) {
+      setRevealOrigin(event);
+      animatingRef.current = true;
+      try {
+        const transition = document.startViewTransition(commit);
+        const done = () => { animatingRef.current = false; };
+        transition.finished.then(done, done);
+        return;
+      } catch {
+        animatingRef.current = false;
+        // cade nel fallback CSS sotto
+      }
+    }
+
+    const root = document.documentElement;
+    root.classList.add('theme-animating');
+    // Forza un reflow cosi' la transizione parte dai colori vecchi.
+    void root.offsetWidth;
+    commit();
+    clearTimeout(fallbackTimerRef.current);
+    fallbackTimerRef.current = setTimeout(() => {
+      root.classList.remove('theme-animating');
+    }, 480);
   }, []);
 
-  const setAccent = useCallback((nextAccent) => {
-    setAccentState(nextAccent);
-    try {
-      localStorage.setItem(ACCENT_KEY, nextAccent);
-    } catch {
-      // ignore
-    }
-  }, []);
+  const setThemeMode = useCallback(
+    (mode, event) => {
+      const nextResolved = mode === 'system' ? systemTheme : mode;
+      runThemeChange(
+        () => {
+          setThemeModeState(mode);
+          try {
+            localStorage.setItem(MODE_KEY, mode);
+          } catch {
+            // ignore
+          }
+        },
+        nextResolved,
+        accent,
+        event
+      );
+    },
+    [accent, systemTheme, runThemeChange]
+  );
 
-  const toggleQuickTheme = useCallback(() => {
-    setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark');
-  }, [resolvedTheme, setThemeMode]);
+  const setAccent = useCallback(
+    (nextAccent, event) => {
+      runThemeChange(
+        () => {
+          setAccentState(nextAccent);
+          try {
+            localStorage.setItem(ACCENT_KEY, nextAccent);
+          } catch {
+            // ignore
+          }
+        },
+        resolvedTheme,
+        nextAccent,
+        event
+      );
+    },
+    [resolvedTheme, runThemeChange]
+  );
+
+  const toggleQuickTheme = useCallback(
+    (event) => {
+      setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark', event);
+    },
+    [resolvedTheme, setThemeMode]
+  );
 
   return (
     <ThemeContext.Provider

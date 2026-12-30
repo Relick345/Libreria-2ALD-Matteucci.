@@ -98,7 +98,15 @@ function getInitialRememberMe() {
 }
 
 export function AuthScreen({ pwa }) {
-  const { login, register, loginWithGoogle, resetPassword } = useLibrary();
+  const {
+    login,
+    register,
+    loginWithGoogle,
+    resetPassword,
+    pendingGoogleLink,
+    completePendingGoogleLink,
+    cancelPendingGoogleLink,
+  } = useLibrary();
   const { resolvedTheme, toggleQuickTheme } = useTheme();
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'reset'
   const [nome, setNome] = useState('');
@@ -110,8 +118,10 @@ export function AuthScreen({ pwa }) {
   const [resetSentTo, setResetSentTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkLoading, setLinkLoading] = useState(false);
 
-  const isBusy = loading || googleLoading;
+  const isBusy = loading || googleLoading || linkLoading;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -142,6 +152,23 @@ export function AuthScreen({ pwa }) {
       setError(err.message || "Impossibile completare l'accesso con Google.");
     } finally {
       setGoogleLoading(false);
+    }
+  };
+
+  // Conflitto account-exists: Google ha trovato un account email+password
+  // con la stessa email. Chiediamo quella password e colleghiamo Google
+  // allo stesso account (niente secondo profilo).
+  const handleCompleteGoogleLink = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLinkLoading(true);
+    try {
+      await completePendingGoogleLink(linkPassword, rememberMe);
+      setLinkPassword('');
+    } catch (err) {
+      setError(err.message || 'Collegamento non riuscito.');
+    } finally {
+      setLinkLoading(false);
     }
   };
 
@@ -369,6 +396,74 @@ export function AuthScreen({ pwa }) {
               </div>
             )}
 
+            {/* Collegamento Google a un account email+password esistente */}
+            {pendingGoogleLink && (
+              <form
+                onSubmit={handleCompleteGoogleLink}
+                className="mb-4 rounded-2xl bg-[var(--brand-soft)] p-4 space-y-3"
+              >
+                <div>
+                  <p className="text-sm font-bold text-[var(--ink-primary)]">
+                    Collega Google al tuo account
+                  </p>
+                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed mt-1">
+                    Esiste già un account con{' '}
+                    <strong className="text-[var(--ink-primary)]">{pendingGoogleLink.email}</strong>{' '}
+                    e una password. Inseriscila per collegare anche Google allo stesso account:
+                    poi potrai accedere in entrambi i modi, con un unico profilo.
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="link-password" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                    Password del tuo account
+                  </label>
+                  <input
+                    id="link-password"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="La password che usi già"
+                    value={linkPassword}
+                    onChange={(e) => setLinkPassword(e.target.value)}
+                    required
+                    className="w-full rounded-xl field-input px-4 min-h-[52px] py-3 text-sm font-medium"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={linkLoading}
+                    className="flex-1 min-h-[48px] py-2.5 rounded-xl btn-brand font-semibold text-sm disabled:opacity-60"
+                  >
+                    {linkLoading ? 'Collegamento…' : 'Collega e accedi'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={linkLoading}
+                    onClick={() => {
+                      cancelPendingGoogleLink?.();
+                      setLinkPassword('');
+                      setError('');
+                    }}
+                    className="px-4 py-2.5 rounded-xl font-semibold text-sm text-[var(--ink-secondary)] bg-[var(--bg-card-solid)] border border-[var(--border-subtle)]"
+                  >
+                    Annulla
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(pendingGoogleLink.email);
+                    cancelPendingGoogleLink?.();
+                    setLinkPassword('');
+                    openResetMode();
+                  }}
+                  className="text-xs font-semibold text-[var(--brand-soft-text)] hover:underline"
+                >
+                  Non ricordo la password: invia email di recupero
+                </button>
+              </form>
+            )}
+
             {/* Google Sign-In / Sign-Up CTA (available on both Accedi and Iscriviti) */}
             {mode !== 'reset' && (
               <div className="mb-4">
@@ -448,6 +543,7 @@ export function AuthScreen({ pwa }) {
                     setEmail(e.target.value);
                     if (resetSentTo) setResetSentTo('');
                   }}
+                  onBlur={(e) => setEmail(e.target.value.trim().toLowerCase())}
                   required
                   className="w-full rounded-xl sm:rounded-2xl field-input px-4 min-h-[52px] py-3 sm:py-2.5 rounded-2xl text-sm sm:text-base font-medium"
                 />
@@ -559,6 +655,12 @@ export function AuthScreen({ pwa }) {
                 </span>
                 {!loading && <ArrowRight size={16} strokeWidth={2} />}
               </motion.button>
+              {mode !== 'reset' && (
+                <p className="text-[11px] leading-relaxed text-center text-[var(--ink-muted)] pt-1">
+                  Un solo account per email: con Google ti chiederemo anche una password, così
+                  potrai accedere in entrambi i modi allo stesso profilo.
+                </p>
+              )}
             </form>
           </div>
         </div>

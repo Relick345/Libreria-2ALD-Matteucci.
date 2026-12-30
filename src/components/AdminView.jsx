@@ -11,10 +11,21 @@ import {
   Pencil,
   Trash2,
   Plus,
+  Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { formatDateTime, formatShortDate, isScaduto, resolveUser, tempoRimanente, toMillis } from '../lib/utils';
+import {
+  formatDateTime,
+  formatShortDate,
+  isScaduto,
+  resolveUser,
+  tempoRimanente,
+  toMillis,
+  groupDuplicateUsers,
+  countUserReferences,
+  suggestPrimaryUserId,
+} from '../lib/utils';
 import { Avatar } from './Avatar';
 import { BookCover } from './BookCover';
 import { useConfirm } from './ConfirmDialog';
@@ -26,6 +37,9 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
     isGod,
     books,
     requests,
+    waitlist,
+    reviews,
+    comments,
     users,
     usersMap,
     allarmi,
@@ -39,6 +53,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
     eliminaLibro,
     modificaUtente,
     eliminaUtente,
+    unisciProfiliDuplicati,
     cambiaRuoloUtente,
     assegnaBadge,
     banDispositivo,
@@ -55,6 +70,16 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
   const [bookSearch, setBookSearch] = useState('');
   const [onlyExpired, setOnlyExpired] = useState(false);
   const [userSearch, setUserSearch] = useState('');
+  const [primaryByEmail, setPrimaryByEmail] = useState({});
+  const [mergingEmail, setMergingEmail] = useState(null);
+
+  // Profili duplicati: stessa email normalizzata, uid diversi (di solito
+  // uno nato con Google e uno con email+password prima del collegamento).
+  const duplicateGroups = useMemo(() => groupDuplicateUsers(users), [users]);
+  const duplicateDatasets = useMemo(
+    () => ({ books, requests, waitlist: waitlist || [], reviews: reviews || [], comments: comments || [] }),
+    [books, requests, waitlist, reviews, comments]
+  );
 
   const filteredBooks = useMemo(() => {
     const q = bookSearch.toLowerCase().trim();
@@ -491,6 +516,154 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           </table>
         </div>
       </section>
+
+      {/* Profili duplicati stessa email: unione guidata (solo se esistono) */}
+      {duplicateGroups.length > 0 && (
+        <section className="space-y-3.5">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[var(--warn-text)] inline-flex items-center gap-2">
+              <Users size={18} strokeWidth={1.75} />
+              <span>Profili duplicati ({duplicateGroups.length})</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1 leading-relaxed max-w-[75ch]">
+              Stessa email, profili diversi: di solito uno creato con Google e uno con email e
+              password prima che i metodi fossero collegati allo stesso account. Scegli il profilo
+              principale: prestiti, richieste, recensioni, commenti e libri letti degli altri
+              verranno spostati lì e i profili duplicati eliminati. Dopo l’unione, elimina anche
+              l’account duplicato in Firebase Console → Authentication (stesso uid mostrato qui) e
+              imposta “un account per email” in Authentication → Settings.
+            </p>
+          </div>
+
+          {duplicateGroups.map((group) => {
+            const suggested = suggestPrimaryUserId(group.users, duplicateDatasets);
+            const primaryUid = primaryByEmail[group.email] || suggested;
+            const primary = group.users.find((u) => u.id === primaryUid);
+            const merging = mergingEmail === group.email;
+            return (
+              <div key={group.email} className="surface-card p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-sm text-[var(--ink-primary)] break-all">{group.email}</p>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] font-bold">
+                    {group.users.length} profili
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3" role="radiogroup" aria-label={`Profilo principale per ${group.email}`}>
+                  {group.users.map((u) => {
+                    const counts = countUserReferences(u.id, duplicateDatasets);
+                    const isPrimary = u.id === primaryUid;
+                    const metodi = Array.isArray(u.metodi_accesso) ? u.metodi_accesso : [];
+                    return (
+                      <label
+                        key={u.id}
+                        className={`rounded-2xl border p-3.5 cursor-pointer transition-colors ${
+                          isPrimary
+                            ? 'border-[var(--brand)] bg-[var(--brand-soft)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]'
+                        }`}
+                      >
+                        <span className="flex items-start gap-2.5">
+                          <input
+                            type="radio"
+                            name={`primary-${group.email}`}
+                            checked={isPrimary}
+                            onChange={() =>
+                              setPrimaryByEmail((prev) => ({ ...prev, [group.email]: u.id }))
+                            }
+                            className="mt-1 shrink-0"
+                          />
+                          <Avatar src={u.avatar} name={u.nome} size="sm" />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <strong className="text-sm text-[var(--ink-primary)]">{u.nome || 'Senza nome'}</strong>
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-[10px] font-bold uppercase">
+                                {u.ruolo || 'utente'}
+                              </span>
+                              {u.badge && (
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase">
+                                  {u.badge}
+                                </span>
+                              )}
+                              {u.id === suggested && (
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok-text)] text-[10px] font-bold uppercase">
+                                  Consigliato
+                                </span>
+                              )}
+                              {u.id === user?.uid && (
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-[10px] font-bold uppercase">
+                                  Sei tu
+                                </span>
+                              )}
+                            </span>
+                            <span className="block text-[11px] text-[var(--ink-muted)] mt-0.5 break-all">
+                              uid {u.id}
+                              {metodi.length > 0
+                                ? ` · accesso: ${metodi.map((m) => (m === 'google.com' ? 'Google' : m === 'password' ? 'password' : m)).join(' + ')}`
+                                : ''}
+                            </span>
+                            <span className="block text-xs text-[var(--ink-secondary)] mt-1.5 leading-relaxed tabular-nums">
+                              {counts.prestitiAttivi} prestiti attivi · {counts.libriCaricati} libri
+                              caricati · {counts.richieste} richieste/coda · {counts.recensioni}{' '}
+                              recensioni · {counts.commenti} commenti ·{' '}
+                              {Array.isArray(u.libri_letti) ? u.libri_letti.length : 0} libri letti
+                            </span>
+                            <span className="block text-[11px] font-semibold text-[var(--ink-secondary)] mt-1">
+                              {isPrimary ? 'Profilo principale: resterà questo' : 'Verrà unito nel principale ed eliminato'}
+                            </span>
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={merging || !primary || typeof unisciProfiliDuplicati !== 'function'}
+                    onClick={async () => {
+                      const others = group.users.filter((u) => u.id !== primaryUid);
+                      const ok = await confirm({
+                        title: `Unire ${group.users.length} profili in uno?`,
+                        message:
+                          `Profilo principale: ${primary?.nome || group.email} (${primaryUid}).\n` +
+                          `Verranno spostati su di lui prestiti, richieste, recensioni, commenti, voti e libri letti di: ${others
+                            .map((u) => `${u.nome || 'Senza nome'} (${u.id})`)
+                            .join(', ')}.\n` +
+                          'Ruolo più alto, badge e avatar vengono conservati. I profili duplicati verranno eliminati: azione non annullabile.\n' +
+                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication e fai riattivare le notifiche all’utente dal profilo rimasto.',
+                        tone: 'danger',
+                        confirmLabel: 'Unisci profili',
+                      });
+                      if (!ok) return;
+                      setMergingEmail(group.email);
+                      try {
+                        await unisciProfiliDuplicati({ email: group.email, primaryUid });
+                      } catch (e) {
+                        toast.error(
+                          e.message ||
+                            'Unione non riuscita (o riuscita solo in parte): ricontrolla i profili prima di riprovare.'
+                        );
+                      } finally {
+                        setMergingEmail(null);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] text-sm font-bold btn-press disabled:opacity-60"
+                  >
+                    <Users size={15} strokeWidth={2} />
+                    {merging ? 'Unione in corso…' : `Unisci in ${primary?.nome || 'profilo principale'}`}
+                  </button>
+                  <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
+                    Anteprima dai dati caricati; l’unione rilegge tutto fresco da Firestore prima
+                    di scrivere.
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {/* Utenti Registrati Table */}
       <section className="space-y-3.5">

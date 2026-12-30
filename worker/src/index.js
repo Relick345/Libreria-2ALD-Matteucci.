@@ -8,6 +8,7 @@
 // - POST /subscribe    (utente autenticato) salva la sua subscription
 // - POST /unsubscribe  (utente autenticato) rimuove la sua subscription
 // - POST /notify       (solo admin/god) invia push a uid destinatari
+// - POST /notify/self  (utente autenticato) push di prova SOLO a se stesso
 // - POST /reminders    (solo admin/god) registra promemoria scadenza
 // - POST /reminders/cancel (solo admin/god) cancella promemoria (restituzione)
 // - Cron giornaliero: "scade domani / scade oggi" + pulizia
@@ -284,6 +285,23 @@ export default {
       const remaining = subs.filter((s) => s.endpoint !== sub.endpoint);
       await saveSubs(env, auth.uid, remaining);
       return json(request, env, 200, { ok: true, devices: remaining.length });
+    }
+
+    if (url.pathname === '/notify/self') {
+      // Prova notifiche: autenticato, invia SOLO al proprio uid (dal
+      // token, mai dal body: nessun modo di scrivere ad altri) e con
+      // rate limit stretto, 3 prove al minuto per utente.
+      if (rateLimited(`self:${auth.uid}`, 3, 60 * 1000)) {
+        return json(request, env, 429, { error: 'rate_limited' });
+      }
+      const result = await notifyUid(env, auth.uid, {
+        title: 'Prova notifiche · Libreria 2ALD',
+        body: 'Se leggi questo avviso, le notifiche funzionano anche ad app chiusa.',
+        tab: 'catalogo',
+        bookId: '',
+        tag: 'prova-notifiche',
+      }).catch(() => ({ sent: 0, devices: 0 }));
+      return json(request, env, 200, { ok: true, sent: result.sent, devices: result.devices });
     }
 
     if (url.pathname === '/notify' || url.pathname === '/reminders' || url.pathname === '/reminders/cancel') {

@@ -2,11 +2,14 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  EmailAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
   linkWithPopup,
+  linkWithCredential,
+  getAdditionalUserInfo,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -34,6 +37,7 @@ import {
   arrayUnion,
   getDocs,
   runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -68,11 +72,14 @@ export const db = dbInstance;
 
 export {
   GoogleAuthProvider,
+  EmailAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
   linkWithPopup,
+  linkWithCredential,
+  getAdditionalUserInfo,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -94,4 +101,5 @@ export {
   arrayUnion,
   getDocs,
   runTransaction,
+  writeBatch,
 };

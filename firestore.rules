@@ -41,6 +41,16 @@ service cloud.firestore {
         || data.notificheAttive is bool;
     }
 
+    // Metodi di accesso collegati allo stesso uid (solo per mostrarli
+    // in profilo/Admin e scegliere il profilo principale nei duplicati):
+    // lista corta di stringhe note, niente altro.
+    function validMetodiAccesso(data) {
+      return !('metodi_accesso' in data)
+        || (data.metodi_accesso is list
+            && data.metodi_accesso.size() <= 3
+            && data.metodi_accesso.hasOnly(['google.com', 'password']));
+    }
+
     // Richieste valide: tipo noto, stato coerente col tipo (la coda e'
     // in_coda, le altre in_attesa), libro collegato o dati proposta
     // minimi, giorni di proroga sensati. Il richiedente e' sempre chi
@@ -76,12 +86,19 @@ service cloud.firestore {
         && request.resource.data.get('badge', null) == null
         && request.resource.data.get('libri_letti', []) == []
         && request.resource.data.get('volte_admin', 0) == 0
-        && validNotificationFields(request.resource.data);
+        && validNotificationFields(request.resource.data)
+        && validMetodiAccesso(request.resource.data);
+      // Il proprietario puo' anche normalizzare la propria email
+      // salvata (solo se coincide con quella dell'account Auth) e
+      // aggiornare metodi_accesso; ruolo/badge/libri_letti restano admin.
       allow update: if isAdmin()
         || (isOwner(uid)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'notificheAttive', 'notificheAggiornateIl'])
-            && validNotificationFields(request.resource.data));
+                 .hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'notificheAttive', 'notificheAggiornateIl', 'email', 'metodi_accesso'])
+            && (request.resource.data.get('email', null) == resource.data.get('email', null)
+                || request.resource.data.get('email', null) == request.auth.token.email)
+            && validNotificationFields(request.resource.data)
+            && validMetodiAccesso(request.resource.data));
       allow delete: if isAdmin();
     }
 
@@ -101,7 +118,19 @@ service cloud.firestore {
             && request.resource.data.stato == 'disponibile'
             && request.resource.data.get('noleggiato_da', null) == null
             && request.resource.data.get('noleggiato_da_uid', null) == null
-            && request.resource.data.get('scadenza', null) == null);
+            && request.resource.data.get('scadenza', null) == null)
+        // Trama recuperata da fonte esterna: chiunque della classe puo'
+        // compilare SOLO una trama vuota/mancante (mai sostituire una
+        // trama esistente), con testo di lunghezza ragionevole.
+        || (signedIn()
+            && (resource.data.get('trama', '') == '' || resource.data.get('trama', null) == null)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['trama', 'trama_fonte'])
+            && request.resource.data.trama is string
+            && request.resource.data.trama.size() >= 40
+            && request.resource.data.trama.size() <= 2000
+            && request.resource.data.get('trama_fonte', '') is string
+            && request.resource.data.get('trama_fonte', '').size() <= 60);
     }
 
     // Richieste (prestito, proroga, nuovo_libro, coda "avvisami quando
@@ -113,7 +142,13 @@ service cloud.firestore {
     // una richiesta in attesa ne' auto-approvarsela.
     match /richieste/{richiestaId} {
       allow read: if signedIn();
-      allow create: if signedIn() && validRichiesta(request.resource.data);
+      // Admin puo' anche ricreare una richiesta con ID deterministico
+      // del profilo principale durante l'unione profili duplicati.
+      allow create: if (signedIn() && validRichiesta(request.resource.data))
+        || (isAdmin()
+            && request.resource.data.richiedente_uid is string
+            && request.resource.data.tipo in ['prestito', 'proroga', 'nuovo_libro', 'coda']
+            && request.resource.data.stato in ['in_attesa', 'in_coda', 'approvato', 'rifiutato']);
       allow update: if (isAdmin()
             && request.resource.data.stato in ['in_attesa', 'in_coda', 'approvato', 'rifiutato'])
         || (isOwner(resource.data.richiedente_uid)
@@ -128,8 +163,10 @@ service cloud.firestore {
     // Il voto deve stare tra 1 e 5 anche in modifica.
     match /recensioni/{recensioneId} {
       allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
+      // Admin puo' anche ricreare una recensione con ID deterministico
+      // del profilo principale durante l'unione profili duplicati.
+      allow create: if ((signedIn() && request.resource.data.uid == request.auth.uid) || isAdmin())
+        && request.resource.data.uid is string
         && request.resource.data.libroId is string
         && request.resource.data.libroId.size() > 0
         && request.resource.data.voto is number

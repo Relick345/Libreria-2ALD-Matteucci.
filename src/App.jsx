@@ -176,7 +176,7 @@ function AppContent() {
       />
 
       {!authReady ? (
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-4">
+        <div className="min-h-[100svh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-4">
           <div className="relative">
             <div
               aria-hidden="true"
@@ -349,7 +349,7 @@ export default function App() {
         {isDemoMode() ? (
           <Suspense
             fallback={
-              <div className="min-h-[100dvh] flex items-center justify-center bg-[var(--bg-ground)]">
+              <div className="min-h-[100svh] flex items-center justify-center bg-[var(--bg-ground)]">
                 <p className="font-display text-sm font-semibold text-[var(--ink-secondary)]">
                   Apertura anteprima demo...
                 </p>

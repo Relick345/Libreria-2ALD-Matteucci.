@@ -1099,3 +1099,134 @@ a:focus-visible,
   .app-header[data-scrolled="true"] .app-header-actions{transform:none}
   .heart-particle{display:none}
 }
+
+/* ===== GIRO 5 (filone UI): scroll stabile, dock liquid glass,
+   scaffale infinito, cambio tema animato =====
+   Regole in coda: vincono sui giri precedenti a parita' di specificita'. */
+
+/* Altezza header UNICA e fissa: la usano header e ricerca sticky,
+   cosi' non possono mai disallinearsi. Il compattamento allo scroll
+   e' solo transform (logo/azioni) + ombra: zero layout shift. */
+:root { --header-h: 3.5rem; }
+@media (min-width: 640px) { :root { --header-h: 4rem; } }
+.app-header-inner { height: var(--header-h); transition: none; }
+.sticky-search { top: calc(var(--header-h) + env(safe-area-inset-top, 0px)); }
+
+/* Scroll pagina: niente rimbalzo a fine corsa, niente cambio larghezza
+   quando compare la scrollbar (desktop), fondo ambientale ancorato a
+   svh (la barra URL mobile che si ritrae non lo ridimensiona). */
+html { overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+.ambient-bg-canvas { height: 100svh; bottom: auto; }
+
+/* Le transizioni colore "sempre attive" su html/fondo interferivano
+   con lo snapshot della View Transition (catturava colori a meta'
+   strada): ora anima la View Transition, o il fallback sotto. */
+html, .ambient-bg-canvas { transition: none; }
+
+/* --- Cambio tema: View Transitions API (reveal circolare dal toggle) --- */
+::view-transition { pointer-events: none; }
+::view-transition-image-pair(root) { isolation: isolate; }
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+::view-transition-new(root) {
+  animation: themeReveal 480ms var(--ease-out) both;
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+@keyframes themeReveal {
+  from { clip-path: circle(0% at var(--theme-x, 50%) var(--theme-y, 12%)); }
+  to { clip-path: circle(150% at var(--theme-x, 50%) var(--theme-y, 12%)); }
+}
+
+/* Fallback senza View Transitions: transizione breve solo su
+   colori/superfici (mai layout), attiva ~480ms via useTheme. */
+html.theme-animating,
+html.theme-animating *,
+html.theme-animating *::before,
+html.theme-animating *::after {
+  transition:
+    background-color 400ms ease,
+    color 400ms ease,
+    border-color 400ms ease,
+    fill 400ms ease,
+    stroke 400ms ease,
+    box-shadow 400ms ease,
+    outline-color 400ms ease !important;
+}
+
+/* --- Scaffale: snap morbido (mandatory combatteva col riposizionamento
+   del loop e con lo scroll lento), niente smooth CSS sul track
+   (la correzione di una serie deve essere istantanea). --- */
+.shelf-track {
+  scroll-snap-type: x proximity;
+  scroll-behavior: auto;
+  overscroll-behavior-x: contain;
+}
+.shelf-item { transition: transform 260ms var(--ease-out), opacity 260ms ease; }
+
+/* --- Dock liquid glass ---
+   pan-y: lo scroll verticale della pagina partendo dalla dock resta
+   possibile; il drag orizzontale arriva ai pointer handler.
+   La dock stessa non ha transform/animazioni: non si muove mai. */
+.dock-liquid {
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Vetro piu' traslucido: si intravede il contenuto sfocato sotto,
+     etichette/badge restano leggibili (blur forte + fondo 78%). */
+  background: color-mix(in srgb, var(--bg-card-solid) 78%, transparent);
+}
+.dock-liquid-indicator {
+  background-image: linear-gradient(135deg, #2E1065 0%, var(--brand) 58%, var(--brand-to) 100%);
+  backdrop-filter: blur(14px) saturate(190%);
+  -webkit-backdrop-filter: blur(14px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(251, 191, 36, 0.45),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset -1px 0 0 rgba(255, 255, 255, 0.18),
+    0 8px 18px -6px rgba(76, 29, 149, 0.65);
+  transition: opacity 180ms ease, box-shadow 180ms ease;
+  will-change: transform;
+}
+/* Riflesso speculare superiore, come il bordo luce del liquid glass */
+.dock-liquid-indicator::after {
+  content: '';
+  position: absolute;
+  inset: 1px 6px auto;
+  height: 45%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.dock-liquid-indicator[data-pressed] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(251, 191, 36, 0.6),
+    inset 1px 0 0 rgba(255, 255, 255, 0.3),
+    inset -1px 0 0 rgba(255, 255, 255, 0.3),
+    0 12px 26px -6px rgba(76, 29, 149, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+  html.theme-animating,
+  html.theme-animating *,
+  html.theme-animating *::before,
+  html.theme-animating *::after { transition: none !important; }
+  .dock-liquid-indicator { transition: none; }
+  .shelf-item { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .dock-liquid { background: var(--bg-card-solid); }
+  .dock-liquid-indicator {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

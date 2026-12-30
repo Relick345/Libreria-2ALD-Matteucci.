@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
@@ -154,82 +154,182 @@ function WishlistHeart({ saved, onToggle, className = '', iconSize = 13 }) {
   );
 }
 
-/* Vetrina scaffale: loop infinito (3 copie della lista), libro attivo sempre
-   centrato con anteprime simmetriche ai lati, anche al primo e all'ultimo. */
+/* Vetrina scaffale: loop infinito continuo (3 copie della lista).
+   Il centro resta SEMPRE nella copia centrale: appena lo scroll entra
+   in una copia laterale (nearest fuori da [n, 2n)) scrollLeft viene
+   corretto di esattamente una serie DURANTE lo scroll, senza
+   animazione e senza aspettare che si fermi. Il contenuto e'
+   identico pixel per pixel, quindi il riposizionamento e' invisibile
+   e si puo' scorrere all'infinito in entrambe le direzioni, anche
+   con soli 3 libri. Niente parallax verticale sul track (faceva
+   "galleggiare" lo scaffale mentre la pagina scorreva). */
 function ShelfHero({ books, statsMap, onSelectBook }) {
   const items = useMemo(() => books.slice(0, 7), [books]);
   const n = items.length;
   const rendered = useMemo(() => [...items, ...items, ...items], [items]);
   const trackRef = useRef(null);
-  const sectionRef = useRef(null);
-  const reduceMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start end', 'end start'] });
-  const parallaxY = useTransform(scrollYProgress, [0, 1], [10, -10]);
-  const glowY = useTransform(scrollYProgress, [0, 1], [-14, 14]);
-  const settleTimerRef = useRef(null);
   const [activeIdx, setActiveIdx] = useState(n); // prima copia centrale
   const activeIdxRef = useRef(n);
   const idsKey = items.map((b) => b.id).join('|');
+  // Geometria misurata: passo tra due libri e larghezza di una serie.
+  // Il libro i e' centrato a scrollLeft = i * step (il padding
+  // laterale del track e' calc(50% - meta' libro)).
+  const geomRef = useRef({ step: 0, series: 0 });
+  const rafRef = useRef(0);
+  // Scroll programmatico (click su libro laterale / puntini): durante
+  // l'animazione smooth NON si riposiziona (l'animazione punta a un
+  // scrollLeft assoluto: correggerlo a meta' la farebbe tornare
+  // indietro oscillando). A fine animazione si normalizza in silenzio.
+  const programmaticRef = useRef(null); // { targetLeft, timer }
 
-  const centerOn = useCallback((idx, behavior = 'smooth') => {
+  const measure = useCallback(() => {
     const el = trackRef.current;
-    const child = el?.children[idx];
-    if (!el || !child) return;
-    el.scrollTo({
-      left: child.offsetLeft + child.offsetWidth / 2 - el.clientWidth / 2,
-      behavior: prefersReducedMotion() ? 'auto' : behavior,
-    });
-  }, []);
+    if (!el || el.children.length < 2 || n === 0) return geomRef.current;
+    const step = el.children[1].offsetLeft - el.children[0].offsetLeft;
+    if (step > 0) geomRef.current = { step, series: step * n };
+    return geomRef.current;
+  }, [n]);
 
   const setActive = useCallback((idx) => {
+    if (activeIdxRef.current === idx) return;
     activeIdxRef.current = idx;
     setActiveIdx(idx);
   }, []);
+
+  const finishProgrammatic = useCallback(() => {
+    const prog = programmaticRef.current;
+    if (!prog) return;
+    clearTimeout(prog.timer);
+    programmaticRef.current = null;
+    const el = trackRef.current;
+    if (!el) return;
+    // Normalizza: se siamo atterrati in una copia laterale, salta
+    // alla copia centrale equivalente (contenuto identico).
+    const { series } = measure();
+    const idx = activeIdxRef.current;
+    if (series > 0 && (idx < n || idx >= 2 * n)) {
+      el.scrollLeft += idx < n ? series : -series;
+      setActive(idx < n ? idx + n : idx - n);
+    }
+  }, [measure, n, setActive]);
+
+  const centerOn = useCallback((idx, behavior = 'smooth') => {
+    const el = trackRef.current;
+    if (!el) return;
+    const { step } = measure();
+    if (!step) return;
+    const targetLeft = idx * step;
+    if (behavior === 'auto' || prefersReducedMotion()) {
+      if (programmaticRef.current) {
+        clearTimeout(programmaticRef.current.timer);
+        programmaticRef.current = null;
+      }
+      el.scrollTo({ left: targetLeft, behavior: 'auto' });
+      setActive(idx);
+      return;
+    }
+    if (programmaticRef.current) clearTimeout(programmaticRef.current.timer);
+    programmaticRef.current = {
+      targetLeft,
+      // Fallback se scrollend non arriva (Safari vecchi, animazione
+      // interrotta senza eventi): normalizza comunque.
+      timer: setTimeout(finishProgrammatic, 800),
+    };
+    el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  }, [measure, setActive, finishProgrammatic]);
+
+  /* Percorso piu' breve attraverso il loop: per mostrare il libro in
+     posizione pos si sceglie la copia (pos, pos+n, pos+2n) piu'
+     vicina al libro attivo. Es. attivo ultimo, puntino sul primo:
+     si va avanti di uno (copia destra), non indietro di n-1. */
+  const goToPos = useCallback((pos) => {
+    const current = activeIdxRef.current;
+    const candidates = [pos, pos + n, pos + 2 * n];
+    const target = candidates.reduce((best, c) =>
+      Math.abs(c - current) < Math.abs(best - current) ? c : best
+    );
+    centerOn(target);
+  }, [centerOn, n]);
 
   // Posizione iniziale (e a ogni cambio lista): primo libro della copia
   // centrale esattamente al centro, cosi' a sinistra si vede l'ultimo.
   useLayoutEffect(() => {
     if (n < 3) return;
+    measure();
     setActive(n);
     centerOn(n, 'auto');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, n]);
 
-  // Al ridimensionamento ricentra il libro attivo senza animazione.
+  // Al ridimensionamento ricentra il libro attivo senza animazione
+  // (il passo cambia tra mobile e desktop).
   useEffect(() => {
     let t;
     const onResize = () => {
       clearTimeout(t);
-      t = setTimeout(() => centerOn(activeIdxRef.current, 'auto'), 120);
+      t = setTimeout(() => { measure(); centerOn(activeIdxRef.current, 'auto'); }, 120);
     };
     window.addEventListener('resize', onResize);
     return () => { clearTimeout(t); window.removeEventListener('resize', onResize); };
-  }, [centerOn]);
+  }, [centerOn, measure]);
 
-  const onScroll = () => {
+  // Fine dello scroll programmatico: scrollend dove disponibile.
+  useEffect(() => {
     const el = trackRef.current;
-    if (!el || n === 0) return;
-    const center = el.scrollLeft + el.clientWidth / 2;
-    let best = activeIdxRef.current;
-    let bestDist = Infinity;
-    [...el.children].forEach((child, i) => {
-      const d = Math.abs(child.offsetLeft + child.offsetWidth / 2 - center);
-      if (d < bestDist) { bestDist = d; best = i; }
+    if (!el) return;
+    const onScrollEnd = () => finishProgrammatic();
+    el.addEventListener('scrollend', onScrollEnd);
+    return () => el.removeEventListener('scrollend', onScrollEnd);
+  }, [finishProgrammatic]);
+
+  useEffect(() => () => {
+    cancelAnimationFrame(rafRef.current);
+    if (programmaticRef.current) clearTimeout(programmaticRef.current.timer);
+  }, []);
+
+  /* onScroll leggerissimo: un rAF al massimo per frame, calcolo O(1)
+     (niente scansione dei figli), setState solo se cambia il libro
+     attivo. Il riposizionamento avviene qui, durante lo scroll. */
+  const onScroll = () => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const el = trackRef.current;
+      if (!el || n === 0) return;
+      const { step, series } = geomRef.current.step ? geomRef.current : measure();
+      if (!step) return;
+      let sl = el.scrollLeft;
+
+      if (programmaticRef.current) {
+        // Animazione verso un target: aggiorna solo l'attivo; quando
+        // siamo arrivati (o quasi) normalizza la copia.
+        setActive(Math.max(0, Math.min(3 * n - 1, Math.round(sl / step))));
+        if (Math.abs(sl - programmaticRef.current.targetLeft) < 1.5) finishProgrammatic();
+        return;
+      }
+
+      // Entrati in una copia laterale: correggi di una serie esatta.
+      // Le soglie sono a meta' passo dal confine della copia centrale,
+      // cosi' il viewport non include mai le estremita' del track
+      // (niente zone vuote, contenuto identico dopo la correzione).
+      if (sl < (n - 0.5) * step) {
+        el.scrollLeft = sl + series;
+        sl += series;
+      } else if (sl > (2 * n - 0.5) * step) {
+        el.scrollLeft = sl - series;
+        sl -= series;
+      }
+      setActive(Math.round(sl / step));
     });
-    if (best !== activeIdxRef.current) setActive(best);
-    // Quando lo scorrimento si ferma in una copia laterale, salta in silenzio
-    // alla copia centrale: contenuto identico, salto invisibile, loop infinito.
-    clearTimeout(settleTimerRef.current);
-    settleTimerRef.current = setTimeout(() => {
-      const idx = activeIdxRef.current;
-      if (idx >= n && idx < 2 * n) return;
-      const target = idx < n ? idx + n : idx - n;
-      setActive(target);
-      centerOn(target, 'auto');
-    }, 140);
   };
 
-  useEffect(() => () => clearTimeout(settleTimerRef.current), []);
+  // Se l'utente afferra il track (o usa la rotella) durante uno scroll
+  // programmatico, l'animazione e' sua: riattiva subito il loop.
+  const cancelProgrammatic = () => {
+    if (!programmaticRef.current) return;
+    clearTimeout(programmaticRef.current.timer);
+    programmaticRef.current = null;
+  };
 
   if (n < 3) return null;
   const activePos = ((activeIdx % n) + n) % n;
@@ -239,18 +339,16 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
 
   return (
     <section
-      ref={sectionRef}
       aria-roledescription="carosello"
       aria-label="Vetrina: i libri più amati dalla classe"
       className="shelf-hero text-white px-0 pt-2.5 pb-1 sm:pt-5 sm:pb-4 -mx-1 sm:mx-0"
     >
-      <motion.div
+      <div
         aria-hidden="true"
-        style={reduceMotion ? undefined : { y: glowY }}
         className="pointer-events-none absolute -top-16 left-1/4 w-56 h-56 rounded-full opacity-40"
       >
         <div className="w-full h-full rounded-full" style={{ background: 'radial-gradient(circle, rgba(251,191,36,.5), transparent 68%)' }} />
-      </motion.div>
+      </div>
       <div className="relative px-4 sm:px-6 flex items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-300">Lo scaffale della classe</p>
@@ -258,10 +356,11 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
         </div>
         <span aria-hidden="true" className="text-[11px] font-bold text-white/70 tabular-nums shrink-0">{activePos + 1} / {n}</span>
       </div>
-      <motion.div
+      <div
         ref={trackRef}
         onScroll={onScroll}
-        style={reduceMotion ? undefined : { y: parallaxY }}
+        onPointerDown={cancelProgrammatic}
+        onWheel={cancelProgrammatic}
         className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] py-1.5 sm:py-2"
       >
         {rendered.map((b, i) => {
@@ -274,7 +373,7 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
               type="button"
               tabIndex={Math.abs(dist) <= 1 ? 0 : -1}
               aria-hidden={Math.abs(dist) > 2 || undefined}
-              onClick={() => (isActive ? onSelectBook(b.id) : centerOn(i))}
+              onClick={() => (isActive ? onSelectBook(b.id) : goToPos(i % n))}
               aria-label={isActive ? `Apri la scheda di ${b.titolo}` : `Mostra ${b.titolo}`}
               title={b.titolo}
               className="shelf-item shrink-0 w-[80px] sm:w-[124px] rounded-lg sm:rounded-xl focus-visible:outline-2 focus-visible:outline-amber-300"
@@ -288,7 +387,7 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
             </button>
           );
         })}
-      </motion.div>
+      </div>
       <div className="relative mx-6 sm:mx-16 shelf-plank" aria-hidden="true" />
       <button
         type="button"
@@ -312,7 +411,7 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
           <button
             key={b.id}
             type="button"
-            onClick={() => centerOn(n + i)}
+            onClick={() => goToPos(i)}
             aria-label={`Vai a ${b.titolo}`}
             aria-current={i === activePos || undefined}
             className="h-9 sm:h-11 flex-1 max-w-11 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300"
@@ -971,8 +1070,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
       {isBrowsing && consigliati.length >= 2 && (
         <motion.section
           aria-label="Consigliati per te"
-          initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
+          initial={reduceMotion ? false : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
           viewport={{ once: true, margin: '-40px' }}
           transition={{ type: 'spring', stiffness: 320, damping: 30 }}
           className="space-y-2 sm:space-y-3"
@@ -1028,8 +1127,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
       {/* Horizontal Carousel: I più votati dalle recensioni */}
       {showTopRated && (
         <motion.section
-          initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
+          initial={reduceMotion ? false : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
           viewport={{ once: true, margin: '-40px' }}
           transition={{ type: 'spring', stiffness: 320, damping: 30 }}
           className="space-y-2 sm:space-y-3"
@@ -1314,8 +1413,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           })}
         </div>
       ) : (
-        <motion.div layout className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5">
-          <AnimatePresence mode="popLayout">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5">
           {filteredBooks.map((b, idx) => {
             const stats = statsMap.get(b.id) || { average: 0, count: 0 };
             const owner = ownersMap.get(b.id);
@@ -1337,11 +1435,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
             return (
               <motion.article
                 key={b.id}
-                layout
                 initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.16 } }}
-                transition={reduceMotion ? { duration: 0 } : { duration: 0.3, delay: enterDelay, ease: [0.23, 1, 0.32, 1], layout: { type: 'spring', stiffness: 380, damping: 34 } }}
+                transition={reduceMotion ? { duration: 0 } : { duration: 0.3, delay: enterDelay, ease: [0.23, 1, 0.32, 1] }}
                 onClick={() => onSelectBook(b.id)}
                 className={`surface-card-interactive flex flex-col overflow-hidden cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
@@ -1522,8 +1618,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               </motion.article>
             );
           })}
-          </AnimatePresence>
-        </motion.div>
+        </div>
       )}
     </div>
   );

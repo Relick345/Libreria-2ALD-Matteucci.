@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import {
   BookOpen,
   Backpack,
@@ -51,17 +51,79 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
   const { resolvedTheme, toggleQuickTheme } = useTheme();
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const reduceMotion = useReducedMotion();
 
+  /* Scroll: un solo listener passive, lavoro rimandato a rAF e setState
+     solo quando il valore cambia davvero. Isteresi sulle soglie: niente
+     flicker di ombra/scala se ci si ferma esattamente sulla soglia.
+     L'altezza header NON cambia mai (vedi sotto): niente layout shift,
+     niente oscillazione scrollY <-> altezza, niente salti. */
   useEffect(() => {
-    const onScroll = () => {
-      // setState con stesso valore: React non ri-renderizza, scroll fluido.
-      setShowScrollTop(window.scrollY > 420);
-      setScrolled(window.scrollY > 28);
+    let raf = 0;
+    let lastScrolled = window.scrollY > 28;
+    let lastTop = window.scrollY > 420;
+    setScrolled(lastScrolled);
+    setShowScrollTop(lastTop);
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const nextScrolled = lastScrolled ? y > 10 : y > 40;
+      const nextTop = lastTop ? y > 360 : y > 420;
+      if (nextScrolled !== lastScrolled) { lastScrolled = nextScrolled; setScrolled(nextScrolled); }
+      if (nextTop !== lastTop) { lastTop = nextTop; setShowScrollTop(nextTop); }
     };
-    onScroll();
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', onScroll); };
   }, []);
+
+  /* --- Dock liquid glass (mobile) ---
+     Un solo indicatore vetro assoluto nella dock: a riposo sta dietro
+     l'icona attiva; premendo e trascinando segue il dito (pointer
+     events + setPointerCapture dopo la soglia di drag, cosi' il tap
+     normale e il click da tastiera restano quelli dei <button>),
+     si allunga con la velocita' (stretch elastico) e al rilascio
+     scatta con una molla sulla tab piu' vicina, cambiandola.
+     Solo transform/opacity: la dock fixed non si muove mai in verticale. */
+  const dockRef = useRef(null);
+  const dockBtnRefs = useRef([]);
+  const pillX = useMotionValue(0);
+  const pillScaleX = useMotionValue(1);
+  const pillScaleY = useMotionValue(1);
+  const pillAnimRef = useRef(null);
+  const dragRef = useRef(null); // { pointerId, startX, lastX, lastT, dragging, preview }
+  const suppressClickUntilRef = useRef(0);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const [dockPreview, setDockPreview] = useState(null); // idx sotto il dito durante il drag
+  const [dockPressed, setDockPressed] = useState(false);
+  const PILL_W = 56; // w-14, come la vecchia pillola dietro l'icona
+
+  const dockCenters = () => {
+    const dock = dockRef.current;
+    if (!dock) return [];
+    const dockRect = dock.getBoundingClientRect();
+    return dockBtnRefs.current.map((btn) => {
+      if (!btn) return 0;
+      const r = btn.getBoundingClientRect();
+      return r.left - dockRect.left + r.width / 2;
+    });
+  };
+
+  const stopPillAnim = () => { pillAnimRef.current?.stop(); pillAnimRef.current = null; };
+
+  const springPillTo = (centerX, instant = false) => {
+    stopPillAnim();
+    const target = centerX - PILL_W / 2;
+    if (instant || reduceMotion) { pillX.set(target); return; }
+    pillAnimRef.current = animate(pillX, target, { type: 'spring', stiffness: 520, damping: 34, mass: 0.9 });
+  };
+
+  const springPillScale = (sx, sy) => {
+    if (reduceMotion) { pillScaleX.set(1); pillScaleY.set(1); return; }
+    animate(pillScaleX, sx, { type: 'spring', stiffness: 420, damping: 26 });
+    animate(pillScaleY, sy, { type: 'spring', stiffness: 420, damping: 26 });
+  };
 
   const myLoans = books.filter((b) => b.noleggiato_da_uid === user?.uid);
   const myExpiredCount = myLoans.filter((b) => isScaduto(b.scadenza, now)).length;
@@ -87,6 +149,157 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
     { id: 'proponi', label: 'Proponi', icon: PlusCircle },
   ];
 
+  const activeDockIdx = primaryTabs.findIndex((t) => t.id === activeTab);
+
+  // Posizione a riposo dell'indicatore: segue la tab attiva (tap,
+  // tastiera, cambio da header) con la molla; istantanea al primo
+  // layout e al resize. Se la tab attiva non e' nella dock (admin/god)
+  // l'indicatore si nasconde (opacity via style sotto).
+  const pillPlacedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (activeDockIdx < 0 || dragRef.current?.dragging) return;
+    const centers = dockCenters();
+    if (!centers.length) return;
+    springPillTo(centers[activeDockIdx], !pillPlacedRef.current);
+    pillPlacedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDockIdx]);
+
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (dragRef.current?.dragging || activeDockIdx < 0) return;
+      const centers = dockCenters();
+      if (centers.length) springPillTo(centers[activeDockIdx], true);
+    });
+    ro.observe(dock);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDockIdx]);
+
+  const nearestDockIdx = (centers, x) => {
+    let best = 0;
+    let bestDist = Infinity;
+    centers.forEach((c, i) => {
+      const d = Math.abs(c - x);
+      if (d < bestDist) { bestDist = d; best = i; }
+    });
+    return best;
+  };
+
+  const onDockPointerDown = (e) => {
+    if (reduceMotion || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+    const rect = dock.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      lastX: e.clientX,
+      lastT: e.timeStamp,
+      dragging: false,
+      preview: nearestDockIdx(dockCenters(), e.clientX - rect.left),
+    };
+    setDockPressed(true);
+    setDockPreview(dragRef.current.preview);
+    // Come su iOS: alla pressione il vetro scivola sotto il dito e si
+    // gonfia; se poi e' un tap, il click cambia tab e resta li'.
+    const centers = dockCenters();
+    if (centers.length) springPillTo(centers[dragRef.current.preview]);
+    springPillScale(1.14, 1.08);
+  };
+
+  const onDockPointerLeave = () => {
+    const drag = dragRef.current;
+    if (!drag || drag.dragging) return;
+    // Dito uscito dalla dock prima del drag: annulla la pressione.
+    dragRef.current = null;
+    setDockPressed(false);
+    setDockPreview(null);
+    springPillScale(1, 1);
+    const centers = dockCenters();
+    if (activeDockIdx >= 0 && centers.length) springPillTo(centers[activeDockIdx]);
+  };
+
+  const onDockPointerMove = (e) => {
+    const drag = dragRef.current;
+    const dock = dockRef.current;
+    if (!drag || !dock || e.pointerId !== drag.pointerId) return;
+    const rect = dock.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const centers = dockCenters();
+    if (!centers.length) return;
+
+    if (!drag.dragging) {
+      // Sotto soglia e' un tap: niente capture, il click del button
+      // resta intatto. Oltre soglia parte il drag vero.
+      if (Math.abs(e.clientX - drag.startX) < 10) return;
+      drag.dragging = true;
+      try { dock.setPointerCapture(e.pointerId); } catch { /* capture non disponibile */ }
+      stopPillAnim();
+    }
+
+    // Il vetro segue il dito; oltre le tab estreme resiste (rubber-band).
+    const min = centers[0];
+    const max = centers[centers.length - 1];
+    const clamped = x < min ? min + (x - min) * 0.35 : x > max ? max + (x - max) * 0.35 : x;
+    pillX.set(clamped - PILL_W / 2);
+
+    // Stretch elastico proporzionale alla velocita' del dito.
+    const dt = Math.max(1, e.timeStamp - drag.lastT);
+    const velocity = Math.abs(e.clientX - drag.lastX) / dt; // px/ms
+    drag.lastX = e.clientX;
+    drag.lastT = e.timeStamp;
+    const stretch = Math.min(1.45, 1.14 + velocity * 0.22);
+    springPillScale(stretch, stretch > 1.25 ? 1.02 : 1.08);
+
+    const preview = nearestDockIdx(centers, x);
+    if (preview !== drag.preview) {
+      drag.preview = preview;
+      setDockPreview(preview);
+      try { navigator.vibrate?.(4); } catch { /* niente aptica */ }
+    } else if (dockPreview !== preview) {
+      setDockPreview(preview);
+    }
+  };
+
+  const endDockDrag = (e, cancelled = false) => {
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    dragRef.current = null;
+    setDockPressed(false);
+    setDockPreview(null);
+    springPillScale(1, 1);
+    if (!drag.dragging) {
+      // Tap: ci pensa il click del button. Se il click non arriva
+      // (rilascio fuori dal button) o e' un annullamento, il vetro
+      // torna sulla tab attiva invece di restare sotto il dito.
+      const centers = dockCenters();
+      const backToActive = () => {
+        if (activeDockIdx >= 0 && centers.length) springPillTo(centers[activeDockIdx]);
+      };
+      if (cancelled) backToActive();
+      else if (drag.preview !== activeDockIdx) {
+        const tabAtPress = activeTab;
+        setTimeout(() => {
+          if (!dragRef.current && activeTabRef.current === tabAtPress) backToActive();
+        }, 150);
+      }
+      return;
+    }
+    // Drag vero: il click che segue non deve riattivare la tab di partenza.
+    suppressClickUntilRef.current = Date.now() + 400;
+    const centers = dockCenters();
+    if (!centers.length) return;
+    const targetIdx = cancelled ? activeDockIdx : drag.preview;
+    if (targetIdx >= 0) springPillTo(centers[targetIdx]);
+    if (!cancelled && targetIdx >= 0 && primaryTabs[targetIdx].id !== activeTab) {
+      try { navigator.vibrate?.(8); } catch { /* niente aptica */ }
+      onChangeTab(primaryTabs[targetIdx].id);
+    }
+  };
+
   const desktopTabs = [
     ...primaryTabs,
     ...(isAdmin
@@ -108,7 +321,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
   const installLabel = pwa?.installLabel || "Installa l'app";
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col">
+    <div className="relative min-h-[100svh] flex flex-col">
       <div className="ambient-bg-canvas" aria-hidden="true" />
 
       {/* Sticky Translucent Header: logo+titolo compatti, azioni circolari.
@@ -116,7 +329,11 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
           compare solo se l'installazione nativa e' davvero disponibile
           (altrimenti vive in banner/profilo/login, niente affollamento). */}
       <header data-scrolled={scrolled} className="app-header sticky top-0 z-40 chrome-translucent border-b border-[var(--border-subtle)] pt-safe">
-        <div className={`app-header-inner max-w-[1380px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 ${scrolled ? 'h-12 sm:h-14' : 'h-14 sm:h-16'}`}>
+        {/* Altezza FISSA sempre (h-14 / sm:h-16 = --header-h in index.css):
+            il compattamento allo scroll e' solo transform su logo/azioni
+            + ombra. Cambiare altezza a uno sticky sposta tutto il
+            contenuto e fa oscillare lo scroll: era il salto sopra/sotto. */}
+        <div className="app-header-inner max-w-[1380px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 h-14 sm:h-16">
           <button
             type="button"
             onClick={() => onChangeTab('catalogo')}
@@ -308,7 +525,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
         </div>
 
         {isOffline && (
-          <div role="status" className="bg-[var(--warn-soft)] text-[var(--warn-text)] border-t border-[var(--border-subtle)] px-4 py-1.5 text-xs font-semibold flex items-center justify-center gap-2">
+          <div role="status" className="absolute inset-x-0 top-full bg-[var(--warn-soft)] text-[var(--warn-text)] border-b border-[var(--border-subtle)] px-4 py-1.5 text-xs font-semibold flex items-center justify-center gap-2 shadow-sm">
             <WifiOff size={14} strokeWidth={1.75} aria-hidden="true" />
             <span>Connessione assente: stai visualizzando i dati in cache</span>
           </div>
@@ -338,44 +555,68 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
         )}
       </AnimatePresence>
 
-      {/* Mobile Floating Glass Dock: icone + etichette sempre visibili,
-          pillola attiva elegante dietro la sola icona, badge con bordo */}
+      {/* Mobile Floating Glass Dock liquid glass: indicatore vetro unico
+          che segue il dito in drag (vedi handler sopra), tap e tastiera
+          invariati sui button. La dock e' fixed e non si muove mai in
+          verticale: si muove solo l'indicatore, in transform. */}
       <nav
+        ref={dockRef}
         aria-label="Menu mobile"
-        className="md:hidden fixed inset-x-3 bottom-[max(0.45rem,env(safe-area-inset-bottom,0px))] z-40 max-w-md mx-auto mobile-floating-dock rounded-[26px] p-1.5"
+        onPointerDown={onDockPointerDown}
+        onPointerMove={onDockPointerMove}
+        onPointerUp={(e) => endDockDrag(e)}
+        onPointerCancel={(e) => endDockDrag(e, true)}
+        onPointerLeave={onDockPointerLeave}
+        onContextMenu={(e) => e.preventDefault()}
+        className="md:hidden fixed inset-x-3 bottom-[max(0.45rem,env(safe-area-inset-bottom,0px))] z-40 max-w-md mx-auto mobile-floating-dock dock-liquid rounded-[26px] p-1.5"
       >
-        <div className="grid grid-cols-4 gap-0.5">
-          {primaryTabs.map((tab) => {
+        {/* Indicatore: top = padding dock (6px) + padding button (6px),
+            altezza = icona (32px). Dietro icone/etichette/badge (z-0),
+            badge e icone restano leggibili sopra il vetro. */}
+        <motion.span
+          aria-hidden="true"
+          data-pressed={dockPressed || undefined}
+          style={{
+            x: pillX,
+            scaleX: pillScaleX,
+            scaleY: pillScaleY,
+            opacity: activeDockIdx >= 0 || dockPreview !== null ? 1 : 0,
+          }}
+          className="dock-liquid-indicator absolute left-0 top-3 z-0 h-8 w-14 rounded-full pointer-events-none"
+        />
+        <div className="relative z-10 grid grid-cols-4 gap-0.5">
+          {primaryTabs.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            // Durante il drag l'evidenza segue il dito (anteprima),
+            // aria-current resta sulla tab attiva finche' non si rilascia.
+            const isHighlighted = dockPreview !== null ? dockPreview === idx : isActive;
             return (
               <button
                 key={tab.id}
+                ref={(el) => { dockBtnRefs.current[idx] = el; }}
                 type="button"
-                onClick={() => { try{navigator.vibrate?.(8)}catch{} onChangeTab(tab.id); }}
+                onClick={() => {
+                  if (Date.now() < suppressClickUntilRef.current) return;
+                  try { navigator.vibrate?.(8); } catch { /* niente aptica */ }
+                  onChangeTab(tab.id);
+                }}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={tab.badgeLabel ? `${tab.mobileLabel || tab.label}, ${tab.badgeLabel}` : undefined}
-                className="relative flex flex-col min-h-[56px] items-center justify-center gap-[3px] py-1.5 rounded-[20px] btn-press"
+                className="relative flex flex-col min-h-[56px] items-center justify-center gap-[3px] py-1.5 rounded-[20px]"
               >
                 <span className="relative flex items-center justify-center w-14 h-8">
-                  {isActive && (
-                    <motion.span
-                      layoutId="mobile-tab-pill"
-                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                      className="dock-active-pill absolute inset-0 rounded-full"
-                    />
-                  )}
                   <Icon
                     size={20}
-                    strokeWidth={isActive ? 2.1 : 1.8}
+                    strokeWidth={isHighlighted ? 2.1 : 1.8}
                     aria-hidden="true"
-                    className={`relative ${isActive ? 'text-white' : 'text-[var(--ink-secondary)]'}`}
+                    className={`relative transition-colors duration-150 ${isHighlighted ? 'text-white' : 'text-[var(--ink-secondary)]'}`}
                   />
                   {tab.badge && <PopBadge value={tab.badge} tone={tab.badgeTone === 'danger' ? 'danger' : 'brand'} />}
                 </span>
                 <span
-                  className={`text-[10.5px] leading-[1.15] ${
-                    isActive
+                  className={`text-[10.5px] leading-[1.15] transition-colors duration-150 ${
+                    isHighlighted
                       ? 'font-bold text-[var(--brand-soft-text)]'
                       : 'font-medium text-[var(--ink-secondary)]'
                   }`}

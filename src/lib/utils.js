@@ -1,5 +1,15 @@
 export const DAY_MS = 86_400_000;
 
+/**
+ * Email canonica dell'app: sempre trim + minuscolo, ovunque (login,
+ * registrazione, reset, profilo Google, raggruppamento duplicati).
+ * Cosi' "Mario@Gmail.com " e "mario@gmail.com" sono la stessa persona
+ * e non nascono due profili per la stessa email scritta diversamente.
+ */
+export function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
 /** Coda di un libro ordinata per data di iscrizione (poi id, per stabilita'). */
 export function sortedWaitlistForBook(waitlist, libroId) {
   return (Array.isArray(waitlist) ? waitlist : [])
@@ -296,7 +306,7 @@ const DISPOSABLE_EMAIL_DOMAINS = new Set([
 ]);
 
 export function validateEmailAddress(email) {
-  const cleanEmail = (email || '').trim();
+  const cleanEmail = normalizeEmail(email);
   if (!cleanEmail || /\s/.test(cleanEmail) || cleanEmail.includes('..') || !STRICT_EMAIL_REGEX.test(cleanEmail)) {
     throw new Error("Inserisci un'email reale e valida (es. nome@gmail.com).");
   }
@@ -688,6 +698,98 @@ const WIKI_BOOK_CUE_RE = /(romanzo|libro|racconto|fiaba|saggio|fumetto|manga)/i;
 const WIKI_EXTRACT_BOOK_RE = /\b(romanzo|libro|racconto|opera letteraria|pubblicato|scritto da)\b/i;
 const WIKI_NON_BOOK_RE = /(film|serie televisiva|disambigua|balletto|videogioco|album|singolo|personaggio)/i;
 
+async function searchGoogleBooksItalianSynopsis(cleanTitle, cleanAuthor, signal) {
+  const q = `intitle:${cleanTitle}${cleanAuthor ? ` inauthor:${cleanAuthor}` : ''}`;
+  const url =
+    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}` +
+    '&langRestrict=it&maxResults=10&printType=books';
+  const res = await fetch(url, { signal });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const qLower = cleanTitle.toLowerCase();
+  const candidates = (data.items || [])
+    .map((item) => {
+      const info = item.volumeInfo || {};
+      const rawSynopsis = cleanBookDescription(info.description || '');
+      return {
+        title: info.title || '',
+        author: Array.isArray(info.authors) ? info.authors.join(', ') : '',
+        year: info.publishedDate ? String(info.publishedDate).slice(0, 4) : '',
+        coverUrl: info.imageLinks?.thumbnail
+          ? String(info.imageLinks.thumbnail).replace(/^http:/, 'https:')
+          : '',
+        synopsis: rawSynopsis,
+        language: String(info.language || '').toLowerCase(),
+      };
+    })
+    .filter(
+      (item) =>
+        hasTitleOverlap(item.title, cleanTitle) &&
+        item.synopsis.length >= 60 &&
+        // Italiano preferito e verificato: lingua dichiarata 'it' oppure
+        // testo riconosciuto come italiano (mai sinossi in altra lingua).
+        (item.language === 'it' || item.language === '') &&
+        isLikelyItalianText(item.synopsis)
+    )
+    .sort(
+      (a, b) =>
+        (b.language === 'it') - (a.language === 'it') ||
+        scoreItalianMatch(b, qLower) - scoreItalianMatch(a, qLower)
+    );
+  const best = candidates[0];
+  return best ? { ...best, source: 'Google Books' } : null;
+}
+
+async function searchOpenLibraryItalianSynopsis(cleanTitle, cleanAuthor, signal) {
+  const params = new URLSearchParams({
+    title: cleanTitle,
+    limit: '6',
+    fields: 'key,title,author_name,first_publish_year,cover_i,language',
+  });
+  if (cleanAuthor) params.set('author', cleanAuthor);
+  const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, { signal });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const docs = (data.docs || [])
+    .filter((d) => d.key && hasTitleOverlap(d.title || '', cleanTitle))
+    // Edizioni in italiano prima delle altre.
+    .sort(
+      (a, b) =>
+        Number(Array.isArray(b.language) && b.language.includes('ita')) -
+        Number(Array.isArray(a.language) && a.language.includes('ita'))
+    )
+    .slice(0, 3);
+  for (const docItem of docs) {
+    try {
+      const workRes = await fetch(`https://openlibrary.org${docItem.key}.json`, { signal });
+      if (!workRes.ok) continue;
+      const work = await workRes.json();
+      const rawDesc =
+        typeof work.description === 'string' ? work.description : work.description?.value || '';
+      const synopsis = cleanBookDescription(rawDesc);
+      // Open Library ha spesso descrizioni in inglese: si accetta solo
+      // se il testo e' davvero italiano.
+      if (synopsis.length >= 60 && isLikelyItalianText(synopsis)) {
+        return {
+          title: docItem.title || cleanTitle,
+          author: Array.isArray(docItem.author_name)
+            ? docItem.author_name.slice(0, 2).join(', ')
+            : cleanAuthor,
+          year: docItem.first_publish_year ? String(docItem.first_publish_year) : '',
+          coverUrl: docItem.cover_i
+            ? `https://covers.openlibrary.org/b/id/${docItem.cover_i}-L.jpg`
+            : '',
+          synopsis,
+          source: 'Open Library',
+        };
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+    }
+  }
+  return null;
+}
+
 export async function fetchItalianSynopsis(title, author = '', signal) {
   const cleanTitle = (title || '').trim();
   const cleanAuthor = (author || '').trim();
@@ -697,16 +799,24 @@ export async function fetchItalianSynopsis(title, author = '', signal) {
   // 1. Apple Books Italia (sinossi editoriali verificate in italiano)
   try {
     const best = await searchAppleItalianSynopsis(fullTerm, cleanTitle, signal);
-    if (best) return best;
+    if (best) return { ...best, source: 'Apple Books' };
     if (cleanAuthor) {
       const titleOnlyBest = await searchAppleItalianSynopsis(cleanTitle, cleanTitle, signal);
-      if (titleOnlyBest) return titleOnlyBest;
+      if (titleOnlyBest) return { ...titleOnlyBest, source: 'Apple Books' };
     }
   } catch (err) {
     if (err.name === 'AbortError') throw err;
   }
 
-  // 2. Fallback Wikipedia Italia (singola richiesta con ranking per pagine di libri)
+  // 2. Google Books, edizione italiana preferita e testo verificato.
+  try {
+    const googleBest = await searchGoogleBooksItalianSynopsis(cleanTitle, cleanAuthor, signal);
+    if (googleBest) return googleBest;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+  }
+
+  // 3. Fallback Wikipedia Italia (singola richiesta con ranking per pagine di libri)
   try {
     const wpUrl = `https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
       `${cleanTitle} ${cleanAuthor || 'romanzo'}`
@@ -752,6 +862,7 @@ export async function fetchItalianSynopsis(title, author = '', signal) {
           year: '',
           coverUrl: top.page?.thumbnail?.source || '',
           synopsis: top.extract,
+          source: 'Wikipedia Italia',
         };
       }
     }
@@ -759,5 +870,454 @@ export async function fetchItalianSynopsis(title, author = '', signal) {
     if (err.name === 'AbortError') throw err;
   }
 
+  // 4. Open Library (solo se la descrizione e' davvero in italiano).
+  try {
+    const olBest = await searchOpenLibraryItalianSynopsis(cleanTitle, cleanAuthor, signal);
+    if (olBest) return olBest;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+  }
+
   return null;
+}
+
+/**
+ * Descrizione generale di ripiego quando nessuna fonte ha una trama
+ * italiana: parla solo di titolo/autore/genere/anno noti, senza
+ * inventare personaggi, luoghi o colpi di scena specifici.
+ * Va sempre etichettata "Descrizione generata" in UI.
+ */
+export function generateFallbackSynopsis(book = {}) {
+  const titolo = String(book.titolo || book.title || 'Questo libro').trim();
+  const autore = String(book.autore || book.author || '').trim();
+  const genere = String(book.genere || book.categoria || book.genre || '').trim();
+  const anno = String(book.data_pubblicazione || book.year || '').trim().slice(0, 4);
+  const g = normalizeText(genere);
+
+  let invito =
+    'È una lettura che invita a seguire la storia pagina dopo pagina, tra scelte, relazioni e momenti che fanno riflettere.';
+  if (/fantasy|fantastico|magia/.test(g)) {
+    invito =
+      'È una lettura per chi ama i mondi immaginati e le avventure: un viaggio da seguire pagina dopo pagina, tra scoperte e prove da superare.';
+  } else if (/giallo|thriller|mistero|crime|noir|poliziesco/.test(g)) {
+    invito =
+      'È una lettura per chi ama il mistero e la tensione: indizi e domande tengono alta l’attenzione fino alle ultime pagine.';
+  } else if (/romance|romantico|amore|sentimental/.test(g)) {
+    invito =
+      'È una lettura per chi ama le storie di sentimenti: relazioni, emozioni e scelte del cuore sono al centro del racconto.';
+  } else if (/fantascienza|sci fi|distop/.test(g)) {
+    invito =
+      'È una lettura per chi ama immaginare altri futuri e altri mondi, e farsi domande su dove stiamo andando.';
+  } else if (/horror|paura/.test(g)) {
+    invito =
+      'È una lettura per chi cerca brividi e atmosfera: la tensione cresce pagina dopo pagina.';
+  } else if (/storico|storia/.test(g)) {
+    invito =
+      'È una lettura che porta in un’altra epoca, tra eventi e personaggi da scoprire con calma.';
+  } else if (/biografia|autobiografia|memorie/.test(g)) {
+    invito =
+      'È una lettura per conoscere da vicino una vita vera, tra momenti importanti e scelte che lasciano il segno.';
+  } else if (/poesia|poesie/.test(g)) {
+    invito = 'È una raccolta da leggere con calma, lasciandosi guidare dalle immagini e dal ritmo delle parole.';
+  } else if (/ragazzi|young adult|adolescen|bambini/.test(g)) {
+    invito =
+      'È una lettura pensata per i giovani lettori: avventura, amicizia e crescita si intrecciano pagina dopo pagina.';
+  } else if (/saggio|divulgazione|scientifico/.test(g)) {
+    invito =
+      'È una lettura per chi vuole capire meglio un argomento, con idee da scoprire e su cui riflettere.';
+  } else if (/fumetto|manga|graphic/.test(g)) {
+    invito =
+      'È una lettura per chi ama le storie raccontate anche con le immagini: ritmo, personaggi e tavole da gustare con calma.';
+  }
+
+  const chi = autore ? ` di ${autore}` : '';
+  const cosa = genere ? `, nel genere ${genere.toLowerCase()}` : '';
+  const quando = anno ? ` (${anno})` : '';
+  return `«${titolo}»${chi}${quando} è un libro presente nella libreria della classe${cosa}. ${invito} Se ti incuriosisce, richiedi il prestito e scopri tu la storia: poi raccontala ai compagni con una recensione.`;
+}
+
+/**
+ * Trama SEMPRE presente per la scheda libro: prima quella salvata,
+ * poi le fonti italiane (Apple Books, Google Books, Wikipedia Italia,
+ * Open Library), infine una descrizione generale generata ed
+ * etichettata. Non restituisce mai "trama non trovata".
+ * Ritorna { synopsis, source, generated }.
+ */
+export async function fetchBookSynopsis(book = {}, signal) {
+  const saved = String(book.trama || '').trim();
+  if (saved) {
+    return { synopsis: saved, source: book.trama_fonte || 'catalogo', generated: false };
+  }
+  try {
+    const found = await fetchItalianSynopsis(book.titolo || book.title || '', book.autore || book.author || '', signal);
+    if (found?.synopsis) {
+      return { synopsis: found.synopsis, source: found.source || 'fonte esterna', generated: false };
+    }
+  } catch (err) {
+    // Annullamento/timeout: decide il chiamante (scheda chiusa = ignora,
+    // timeout = descrizione generata). Gli altri errori cadono nel ripiego.
+    if (err?.name === 'AbortError') throw err;
+  }
+  return { synopsis: generateFallbackSynopsis(book), source: 'generata', generated: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Unione profili duplicati (stessa email) — logica PURA, testabile.  */
+/* Campi reali del database (verificati nel codice):                  */
+/* - libri:      noleggiato_da_uid/noleggiato_da,                     */
+/*               caricato_da_uid/caricato_da                          */
+/* - richieste:  richiedente_uid/richiedente (ID deterministici       */
+/*               prestito_|coda_|proroga_<uid>_<libroId>)             */
+/* - recensioni: uid/nomeUtente/avatar/badgeUtente, upvotes/downvotes */
+/*               (ID deterministico recensione_<uid>_<libroId>)       */
+/* - commenti:   uid/nomeUtente/avatar/badgeUtente, recensioneId,     */
+/*               upvotes/downvotes                                    */
+/* - utenti:     email, nome, ruolo, badge, avatar, libri_letti,      */
+/*               volte_admin, notificheAttive, metodi_accesso         */
+/* ------------------------------------------------------------------ */
+
+export const ROLE_RANK = { utente: 0, admin: 1, god: 2 };
+
+export function roleRank(ruolo) {
+  return ROLE_RANK[ruolo] ?? 0;
+}
+
+/** Raggruppa i profili per email normalizzata; solo gruppi con 2+. */
+export function groupDuplicateUsers(users = []) {
+  const byEmail = new Map();
+  for (const u of users || []) {
+    const email = normalizeEmail(u?.email);
+    if (!email || !u?.id) continue;
+    if (!byEmail.has(email)) byEmail.set(email, []);
+    byEmail.get(email).push(u);
+  }
+  return [...byEmail.entries()]
+    .filter(([, list]) => list.length > 1)
+    .map(([email, list]) => ({ email, users: list }))
+    .sort((a, b) => a.email.localeCompare(b.email));
+}
+
+/** Conteggi di anteprima per un uid, dai dati gia' caricati in app. */
+export function countUserReferences(uid, { books = [], requests = [], waitlist = [], reviews = [], comments = [] } = {}) {
+  const allRequests = [...(requests || []), ...(waitlist || [])];
+  return {
+    prestitiAttivi: (books || []).filter((b) => b.noleggiato_da_uid === uid).length,
+    libriCaricati: (books || []).filter((b) => b.caricato_da_uid === uid).length,
+    richieste: allRequests.filter((r) => r.richiedente_uid === uid).length,
+    recensioni: (reviews || []).filter((r) => r.uid === uid).length,
+    commenti: (comments || []).filter((c) => c.uid === uid).length,
+  };
+}
+
+export function totalUserReferences(counts) {
+  return Object.values(counts || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
+}
+
+/**
+ * Profilo principale consigliato: ruolo piu' alto, poi piu' dati
+ * collegati, poi piu' libri letti. Ritorna l'id o null.
+ */
+export function suggestPrimaryUserId(groupUsers = [], datasets = {}) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const u of groupUsers || []) {
+    const score =
+      roleRank(u.ruolo) * 100000 +
+      totalUserReferences(countUserReferences(u.id, datasets)) * 100 +
+      (Array.isArray(u.libri_letti) ? u.libri_letti.length : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = u.id;
+    }
+  }
+  return best;
+}
+
+function stripUndefined(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+function mergeVoteArrays(item, primaryUid, duplicateUids) {
+  const dupSet = new Set(duplicateUids);
+  const remap = (arr) => {
+    const out = [];
+    for (const uid of Array.isArray(arr) ? arr : []) {
+      const mapped = dupSet.has(uid) ? primaryUid : uid;
+      if (!out.includes(mapped)) out.push(mapped);
+    }
+    return out;
+  };
+  let upvotes = remap(item.upvotes);
+  let downvotes = remap(item.downvotes);
+  if (upvotes.includes(primaryUid) && downvotes.includes(primaryUid)) {
+    // Conflitto dopo l'unione (un profilo aveva votato su, l'altro giu'):
+    // vince il voto che era gia' del profilo principale; se nessuno dei
+    // due era suo, il voto si neutralizza.
+    const primaryWasUp = (item.upvotes || []).includes(primaryUid);
+    const primaryWasDown = (item.downvotes || []).includes(primaryUid);
+    if (primaryWasUp && !primaryWasDown) downvotes = downvotes.filter((u) => u !== primaryUid);
+    else if (primaryWasDown && !primaryWasUp) upvotes = upvotes.filter((u) => u !== primaryUid);
+    else {
+      upvotes = upvotes.filter((u) => u !== primaryUid);
+      downvotes = downvotes.filter((u) => u !== primaryUid);
+    }
+  }
+  return { upvotes, downvotes };
+}
+
+// ID deterministici verificati per prefisso noto (uid + libroId):
+// una regex generica si confonderebbe con gli underscore nel libroId.
+function deterministicRequestTipo(req) {
+  for (const tipo of ['prestito', 'coda', 'proroga']) {
+    if (req.libroId && req.id === `${tipo}_${req.richiedente_uid}_${req.libroId}`) return tipo;
+  }
+  return null;
+}
+function isDeterministicReview(review) {
+  return Boolean(
+    review.libroId && review.id === `recensione_${review.uid}_${review.libroId}`
+  );
+}
+
+/**
+ * Piano di unione (puro): nessuna scrittura, solo l'elenco delle
+ * operazioni da eseguire in batch.
+ * Input: profili del gruppo + documenti collegati (libri, richieste,
+ * recensioni, commenti) gia' letti freschi da Firestore.
+ * Output: { primary, duplicates, mergedProfile, operations, summary }
+ * operations: [{ type:'update'|'set'|'delete', collection, id, data? }]
+ *
+ * Regole chiave:
+ * - riferimenti uid duplicato -> principale, nomi denormalizzati
+ *   aggiornati al nome del principale;
+ * - documenti con ID deterministico (richieste/recensioni) vengono
+ *   ricreati con l'ID del principale; se il principale ha gia' quel
+ *   documento (stesso libro), resta il suo e quello duplicato viene
+ *   eliminato (i commenti sotto una recensione eliminata vengono
+ *   spostati sulla recensione che resta);
+ * - libri_letti unione, ruolo massimo, badge/avatar del principale
+ *   (o del duplicato se il principale non li ha), volte_admin massimo,
+ *   notificheAttive OR, metodi_accesso unione;
+ * - il documento utente duplicato viene eliminato per ultimo.
+ */
+export function buildDuplicateMergePlan({
+  users = [],
+  books = [],
+  requests = [],
+  reviews = [],
+  comments = [],
+  primaryUid,
+} = {}) {
+  const primary = (users || []).find((u) => u.id === primaryUid);
+  if (!primary) throw new Error('Profilo principale non trovato nel gruppo duplicati.');
+  const duplicates = (users || []).filter((u) => u.id !== primaryUid);
+  if (duplicates.length === 0) throw new Error('Nessun profilo duplicato da unire.');
+  const email = normalizeEmail(primary.email);
+  if (!email || duplicates.some((u) => normalizeEmail(u.email) !== email)) {
+    throw new Error('I profili da unire non hanno la stessa email normalizzata.');
+  }
+  const duplicateUids = duplicates.map((u) => u.id);
+  const dupSet = new Set(duplicateUids);
+  const primaryName = primary.nome || duplicates.find((u) => u.nome)?.nome || 'Utente';
+
+  const operations = [];
+  const summary = {
+    libriPrestito: 0,
+    libriCaricati: 0,
+    richiesteSpostate: 0,
+    richiesteEliminatePerCollisione: 0,
+    recensioniSpostate: 0,
+    recensioniEliminatePerCollisione: 0,
+    commentiSpostati: 0,
+    votiAggiornati: 0,
+    profiliEliminati: duplicates.length,
+  };
+  const pushUpdate = (collection, id, data) =>
+    operations.push({ type: 'update', collection, id, data: stripUndefined(data) });
+
+  // --- Libri: prestatario e/o chi ha caricato il libro ---
+  for (const book of books || []) {
+    const data = {};
+    if (dupSet.has(book.noleggiato_da_uid)) {
+      data.noleggiato_da_uid = primaryUid;
+      data.noleggiato_da = primaryName;
+      summary.libriPrestito += 1;
+    }
+    if (dupSet.has(book.caricato_da_uid)) {
+      data.caricato_da_uid = primaryUid;
+      data.caricato_da = primaryName;
+      summary.libriCaricati += 1;
+    }
+    if (Object.keys(data).length > 0) pushUpdate('libri', book.id, data);
+  }
+
+  // --- Richieste (prestito/proroga/coda/nuovo_libro) ---
+  const existingRequestIds = new Set((requests || []).map((r) => r.id));
+  for (const req of requests || []) {
+    if (!dupSet.has(req.richiedente_uid)) continue;
+    const deterministicTipo = deterministicRequestTipo(req);
+    if (deterministicTipo) {
+      const newId = `${deterministicTipo}_${primaryUid}_${req.libroId}`;
+      if (existingRequestIds.has(newId)) {
+        // Il principale ha gia' una richiesta per questo libro: resta la sua.
+        operations.push({ type: 'delete', collection: 'richieste', id: req.id });
+        summary.richiesteEliminatePerCollisione += 1;
+      } else {
+        const { id: _oldId, ...rest } = req;
+        operations.push({
+          type: 'set',
+          collection: 'richieste',
+          id: newId,
+          data: stripUndefined({ ...rest, richiedente_uid: primaryUid, richiedente: primaryName }),
+        });
+        operations.push({ type: 'delete', collection: 'richieste', id: req.id });
+        existingRequestIds.add(newId);
+        summary.richiesteSpostate += 1;
+      }
+    } else {
+      pushUpdate('richieste', req.id, { richiedente_uid: primaryUid, richiedente: primaryName });
+      summary.richiesteSpostate += 1;
+    }
+  }
+
+  // --- Recensioni (+ mappa per spostare i commenti collegati) ---
+  const reviewIdRemap = new Map(); // vecchio id -> id che resta
+  const existingReviewIds = new Set((reviews || []).map((r) => r.id));
+  const primaryReviewByBook = new Map();
+  for (const r of reviews || []) {
+    if (r.uid === primaryUid && r.libroId) primaryReviewByBook.set(r.libroId, r.id);
+  }
+  const mergedBadge =
+    primary.badge || duplicates.find((u) => u.badge)?.badge || null;
+  const mergedAvatar =
+    primary.avatar || duplicates.find((u) => u.avatar)?.avatar || null;
+
+  for (const review of reviews || []) {
+    const votes = mergeVoteArrays(review, primaryUid, duplicateUids);
+    const votesChanged =
+      JSON.stringify(votes.upvotes) !== JSON.stringify(review.upvotes || []) ||
+      JSON.stringify(votes.downvotes) !== JSON.stringify(review.downvotes || []);
+    if (votesChanged) summary.votiAggiornati += 1;
+
+    if (!dupSet.has(review.uid)) {
+      if (votesChanged) pushUpdate('recensioni', review.id, votes);
+      continue;
+    }
+    const isDeterministic = isDeterministicReview(review);
+    const collisionId = review.libroId ? primaryReviewByBook.get(review.libroId) : null;
+
+    if (collisionId && collisionId !== review.id) {
+      // Una recensione a testa per libro: resta quella del principale,
+      // i commenti sotto quella duplicata vengono spostati su di essa.
+      reviewIdRemap.set(review.id, collisionId);
+      operations.push({ type: 'delete', collection: 'recensioni', id: review.id });
+      summary.recensioniEliminatePerCollisione += 1;
+    } else if (isDeterministic) {
+      const newId = `recensione_${primaryUid}_${review.libroId}`;
+      if (existingReviewIds.has(newId) && newId !== review.id) {
+        reviewIdRemap.set(review.id, newId);
+        operations.push({ type: 'delete', collection: 'recensioni', id: review.id });
+        summary.recensioniEliminatePerCollisione += 1;
+      } else {
+        const { id: _oldId, ...rest } = review;
+        operations.push({
+          type: 'set',
+          collection: 'recensioni',
+          id: newId,
+          data: stripUndefined({
+            ...rest,
+            uid: primaryUid,
+            nomeUtente: primaryName,
+            avatar: mergedAvatar,
+            badgeUtente: mergedBadge || '',
+            ...votes,
+          }),
+        });
+        operations.push({ type: 'delete', collection: 'recensioni', id: review.id });
+        existingReviewIds.add(newId);
+        if (review.libroId) primaryReviewByBook.set(review.libroId, newId);
+        reviewIdRemap.set(review.id, newId);
+        summary.recensioniSpostate += 1;
+      }
+    } else {
+      pushUpdate('recensioni', review.id, {
+        uid: primaryUid,
+        nomeUtente: primaryName,
+        avatar: mergedAvatar,
+        badgeUtente: mergedBadge || '',
+        ...votes,
+      });
+      if (review.libroId && !primaryReviewByBook.has(review.libroId)) {
+        primaryReviewByBook.set(review.libroId, review.id);
+      }
+      summary.recensioniSpostate += 1;
+    }
+  }
+
+  // --- Commenti: autore, voti, recensione collegata rinominata ---
+  for (const comment of comments || []) {
+    const data = {};
+    const votes = mergeVoteArrays(comment, primaryUid, duplicateUids);
+    if (
+      JSON.stringify(votes.upvotes) !== JSON.stringify(comment.upvotes || []) ||
+      JSON.stringify(votes.downvotes) !== JSON.stringify(comment.downvotes || [])
+    ) {
+      Object.assign(data, votes);
+      summary.votiAggiornati += 1;
+    }
+    if (dupSet.has(comment.uid)) {
+      data.uid = primaryUid;
+      data.nomeUtente = primaryName;
+      data.avatar = mergedAvatar;
+      data.badgeUtente = mergedBadge || '';
+      summary.commentiSpostati += 1;
+    }
+    if (comment.recensioneId && reviewIdRemap.has(comment.recensioneId)) {
+      data.recensioneId = reviewIdRemap.get(comment.recensioneId);
+    }
+    if (Object.keys(data).length > 0) pushUpdate('commenti', comment.id, data);
+  }
+
+  // --- Profilo principale unito ---
+  const libriLetti = [];
+  for (const u of [primary, ...duplicates]) {
+    for (const id of Array.isArray(u.libri_letti) ? u.libri_letti : []) {
+      if (!libriLetti.includes(id)) libriLetti.push(id);
+    }
+  }
+  const metodi = [];
+  for (const u of [primary, ...duplicates]) {
+    for (const m of Array.isArray(u.metodi_accesso) ? u.metodi_accesso : []) {
+      if (!metodi.includes(m)) metodi.push(m);
+    }
+  }
+  const mergedProfile = stripUndefined({
+    nome: primaryName,
+    email,
+    ruolo: [primary, ...duplicates].reduce(
+      (best, u) => (roleRank(u.ruolo) > roleRank(best) ? u.ruolo : best),
+      primary.ruolo || 'utente'
+    ),
+    badge: mergedBadge,
+    avatar: mergedAvatar,
+    libri_letti: libriLetti,
+    volte_admin: Math.max(
+      ...[primary, ...duplicates].map((u) => Number(u.volte_admin) || 0)
+    ),
+    notificheAttive: [primary, ...duplicates].some((u) => u.notificheAttive === true),
+    metodi_accesso: metodi,
+    deviceId: primary.deviceId || duplicates.find((u) => u.deviceId)?.deviceId || undefined,
+  });
+  pushUpdate('utenti', primaryUid, mergedProfile);
+
+  // --- Documenti duplicati eliminati per ultimi ---
+  for (const dup of duplicates) {
+    operations.push({ type: 'delete', collection: 'utenti', id: dup.id });
+  }
+
+  return { primary, duplicates, mergedProfile, operations, summary };
 }

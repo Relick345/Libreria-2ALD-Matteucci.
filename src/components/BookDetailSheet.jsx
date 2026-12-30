@@ -3,7 +3,16 @@ import { motion, useDragControls, useReducedMotion } from 'motion/react';
 import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, Bell, BellRing } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { computeBookStats, formatShortDate, isScaduto, resolveUser, tempoRimanente, toMillis } from '../lib/utils';
+import {
+  computeBookStats,
+  fetchBookSynopsis,
+  generateFallbackSynopsis,
+  formatShortDate,
+  isScaduto,
+  resolveUser,
+  tempoRimanente,
+  toMillis,
+} from '../lib/utils';
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { getBookSpineTheme } from '../lib/utils';
@@ -47,6 +56,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     toggleWaitlist,
     isLoaded,
     dataError,
+    salvaTramaLibro,
   } = useLibrary();
 
   const [requesting, setRequesting] = useState(false);
@@ -84,6 +94,70 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     if (!book) return { average: 0, count: 0, distribution: [0, 0, 0, 0, 0] };
     return computeBookStats(book.id, reviews, book);
   }, [book, reviews]);
+
+  // Trama SEMPRE presente: se manca nel catalogo la cerchiamo nelle
+  // fonti italiane (Apple Books, Google Books, Wikipedia, Open
+  // Library); se nessuna la ha, descrizione generale generata ed
+  // etichettata. Mai "nessuna trama inserita".
+  const [synopsisState, setSynopsisState] = useState(null); // { bookId, text, generated, loading }
+  const bookIdForSynopsis = book?.id;
+  const bookTrama = book?.trama;
+  const bookTitolo = book?.titolo;
+  const bookAutore = book?.autore;
+  const bookGenere = book?.genere || book?.categoria;
+  const bookAnno = book?.data_pubblicazione;
+  useEffect(() => {
+    if (!bookIdForSynopsis) return undefined;
+    if (bookTrama) {
+      setSynopsisState({ bookId: bookIdForSynopsis, text: bookTrama, generated: false, loading: false });
+      return undefined;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    setSynopsisState({ bookId: bookIdForSynopsis, text: '', generated: false, loading: true });
+    const bookSnapshot = {
+      id: bookIdForSynopsis,
+      titolo: bookTitolo,
+      autore: bookAutore,
+      genere: bookGenere,
+      data_pubblicazione: bookAnno,
+    };
+    fetchBookSynopsis(bookSnapshot, controller.signal)
+      .then((result) => {
+        if (cancelled) return;
+        setSynopsisState({
+          bookId: bookIdForSynopsis,
+          text: result.synopsis,
+          generated: result.generated,
+          loading: false,
+        });
+        // Salva solo la trama vera recuperata (non quella generata),
+        // senza errori bloccanti se le regole non lo consentono.
+        if (!result.generated && typeof salvaTramaLibro === 'function') {
+          salvaTramaLibro(bookIdForSynopsis, result.synopsis, result.source).catch(() => {});
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // Timeout o rete giu': descrizione generale, mai scheda vuota.
+        setSynopsisState({
+          bookId: bookIdForSynopsis,
+          text: generateFallbackSynopsis(bookSnapshot),
+          generated: true,
+          loading: false,
+        });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // salvaTramaLibro volutamente fuori dalle dipendenze: cambia a ogni
+    // render del Provider e farebbe ripartire la ricerca in loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookIdForSynopsis, bookTrama, bookTitolo, bookAutore, bookGenere, bookAnno]);
 
   if (!bookId) return null;
   if (!book) {
@@ -428,12 +502,28 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
               <BookOpen size={15} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
               Trama
             </h3>
-            {book.trama ? (
-              <p className="text-sm text-[var(--ink-secondary)] leading-relaxed whitespace-pre-line text-pretty max-w-[70ch]">
-                {book.trama}
-              </p>
+            {synopsisState?.bookId === book.id && synopsisState.loading ? (
+              <div aria-live="polite" className="space-y-2 max-w-[70ch]">
+                <p className="text-xs font-semibold text-[var(--ink-muted)]">Cerchiamo la trama…</p>
+                <div aria-hidden="true" className="space-y-1.5">
+                  <div className="h-3 rounded-full bg-[var(--bg-subtle)] animate-pulse w-full" />
+                  <div className="h-3 rounded-full bg-[var(--bg-subtle)] animate-pulse w-11/12" />
+                  <div className="h-3 rounded-full bg-[var(--bg-subtle)] animate-pulse w-3/5" />
+                </div>
+              </div>
             ) : (
-              <p className="text-sm text-[var(--ink-muted)] italic">Nessuna trama inserita per questo libro.</p>
+              <>
+                <p className="text-sm text-[var(--ink-secondary)] leading-relaxed whitespace-pre-line text-pretty max-w-[70ch]">
+                  {book.trama ||
+                    (synopsisState?.bookId === book.id ? synopsisState.text : '') ||
+                    generateFallbackSynopsis(book)}
+                </p>
+                {!book.trama && synopsisState?.bookId === book.id && synopsisState.generated && (
+                  <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[10px] font-bold uppercase tracking-wide">
+                    Descrizione generata
+                  </span>
+                )}
+              </>
             )}
           </div>
 
