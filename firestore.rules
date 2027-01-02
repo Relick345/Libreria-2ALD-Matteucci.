@@ -145,6 +145,19 @@ service cloud.firestore {
         && aliasValido(data, userId);
     }
 
+    // Il ruolo si legge dal profilo a cui si e' collegati: chi potesse
+    // scrivere liberamente alias_di o email potrebbe creare admin.
+    // Un collegamento e' lecito solo fra profili con la stessa email.
+    function ritoccoAdmin(userId) {
+      let d = request.resource.data;
+      return !('ruolo' in cambiati())
+        && (!('email' in cambiati()) || d.email == resource.data.get('email', '').lower())
+        && (!('alias_di' in cambiati()) || !('alias_di' in d)
+            || (d.alias_di != userId && d.email != ''
+                && utente(d.alias_di).get('email', '').lower() == d.email
+                && !('alias_di' in utente(d.alias_di))));
+    }
+
     match /utenti/{userId} {
       allow get: if signedIn() && (request.auth.uid == userId || membro());
       allow list: if membro();
@@ -162,7 +175,7 @@ service cloud.firestore {
             && cambiati().hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'email', 'metodi_accesso'])
             && (!('nome' in cambiati()) || nomeValido(request.resource.data.nome))
             && (!('avatar' in cambiati()) || foto(request.resource.data.avatar))
-            && (!('email' in cambiati()) || request.resource.data.email == tokenEmail())
+            && (!('email' in cambiati()) || (verified() && request.resource.data.email == tokenEmail()))
             && (!('deviceId' in cambiati()) || testo(request.resource.data.deviceId, 80))
             && (!('lastActive' in cambiati()) || request.resource.data.lastActive == null
                 || request.resource.data.lastActive == request.time)
@@ -172,7 +185,7 @@ service cloud.firestore {
             && profiloNuovo(request.resource.data, userId))
         // Admin: gestisce gli altri, ma il ruolo lo cambia solo il
         // proprietario, e i proprietari non si toccano.
-        || (isAdmin() && resource.data.get('ruolo', 'utente') != 'god' && !('ruolo' in cambiati()));
+        || (isAdmin() && resource.data.get('ruolo', 'utente') != 'god' && ritoccoAdmin(userId));
 
       allow delete: if isGod()
         || (isAdmin() && resource.data.get('ruolo', 'utente') == 'utente');
@@ -215,9 +228,15 @@ service cloud.firestore {
           .difference(request.resource.data.get(campo, []).toSet()));
     }
 
-    // Un voto: si aggiunge o toglie solo il proprio, mai quello di altri.
+    function senzaDoppi(campo) {
+      return request.resource.data.get(campo, []).size()
+        == request.resource.data.get(campo, []).toSet().size();
+    }
+
+    // Un voto: si aggiunge o toglie solo il proprio, una volta sola.
     function soloMioVoto() {
       return cambiati().hasOnly(['upvotes', 'downvotes'])
+        && senzaDoppi('upvotes') && senzaDoppi('downvotes')
         && request.resource.data.get('upvotes', []) is list
         && request.resource.data.get('downvotes', []) is list
         && request.resource.data.get('upvotes', []).size() <= resource.data.get('upvotes', []).size() + 1
