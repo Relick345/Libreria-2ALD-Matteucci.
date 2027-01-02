@@ -32,6 +32,8 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Dichiari un libro restituito | Timbro "Reso" sulla copertina | `LoanStamp`, `.returned-stamp` |
 | Segna un libro restituito | Il libro torna sullo scaffale della dock | `flyToShelf` |
 | Confermi l'email | Timbro "Confermata" sulla tessera lettore | `EmailScreens` |
+| Scorri i più amati | I libri seguono il dito, uno per gesto | `ShelfHero` |
+| Cambi ordine | Menu dell'app, mai quello del browser | `SortMenu` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
 | Inclina il telefono | Il libro 3D lo segue (Android) | `Book3D` |
 

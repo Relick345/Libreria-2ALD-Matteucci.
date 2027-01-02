@@ -1,11 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
-import { BookCover } from './BookCover';
+import { BookCover, coverTheme } from './BookCover';
+import { excerpt } from '../lib/firstPage';
 import { getFlightOrigin } from '../lib/coverFlight';
 
-const REST_Y = -22;
-const REST_X = 4;
+// A riposo si vedono copertina e taglio delle pagine, come un libro vero
+// appoggiato di tre quarti.
+const REST_Y = -30;
+const REST_X = 6;
 
 /** Timbro da biblioteca: cade sulla copertina quando la richiesta parte. */
 export function LoanStamp({ label = 'Richiesto', date, fresh = false, className = '' }) {
@@ -35,16 +38,65 @@ function layoutRect(el) {
   return { x, y, width: el.offsetWidth, height: el.offsetHeight };
 }
 
+/** Interno della copertina: di chi e' il libro. */
+function ExLibris({ ownerName, since }) {
+  return (
+    <span className="exlibris">
+      <span className="exlibris-title">Ex libris</span>
+      <span className="exlibris-mark">2ALD</span>
+      <span>
+        {ownerName ? 'Portato da' : 'Un libro'}
+        <strong>{ownerName || 'della classe'}</strong>
+      </span>
+      {since && (
+        <span>
+          in libreria dal
+          <br />
+          {since}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Prima pagina: titolo, autore e l'inizio vero, oppure la trama. */
+function FirstPage({ book, text, real }) {
+  const long = book.titolo.length > 26;
+  return (
+    <span className="first-page" data-long={long || undefined}>
+      <span className="first-page-title">{excerpt(book.titolo, 54)}</span>
+      {book.autore && <span className="first-page-author">{excerpt(book.autore, 34)}</span>}
+      <span className="first-page-text">{excerpt(text, long ? 125 : 165)}</span>
+      <span className="first-page-note">{real ? 'Prima frase vera del libro' : 'Dalla trama'}</span>
+    </span>
+  );
+}
+
 /**
- * Libro 3D della scheda: arriva in volo dalla copertina toccata, segue
- * dito o mouse e al tocco si apre sull'ex libris (chi l'ha portato, da
- * quando). `centered` = false se e' il contenitore a fargli spazio. Con "riduci movimento" resta fermo ma si apre comunque.
+ * Libro 3D della scheda: una scatola vera (due piatti, dorso, blocco di
+ * pagine). Arriva in volo dalla copertina toccata, segue dito o mouse e
+ * al tocco si apre: a sinistra l'ex libris, a destra la prima pagina.
+ * `centered` = false se e' il contenitore a fargli spazio. Con "riduci
+ * movimento" resta fermo ma si apre comunque.
  */
-export function Book3D({ book, genre, ownerName, since, stamp, centered = true, className }) {
+export function Book3D({
+  book,
+  genre,
+  ownerName,
+  since,
+  stamp,
+  text = '',
+  realText = false,
+  onOpen,
+  centered = true,
+  className,
+}) {
   const reduce = useReducedMotion();
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [flight, setFlight] = useState(null);
+  // Di quanto cresce aprendosi, e il posto che gli serve attorno.
+  const [{ spread, room }, setOpened] = useState({ spread: 1 });
   const progress = useMotionValue(0);
   const rotateY = useSpring(reduce ? 0 : REST_Y, { stiffness: 170, damping: 18 });
   const rotateX = useSpring(reduce ? 0 : REST_X, { stiffness: 170, damping: 18 });
@@ -104,12 +156,28 @@ export function Book3D({ book, genre, ownerName, since, stamp, centered = true, 
   };
   const toggle = () => {
     const next = !open;
+    if (next) {
+      // Aperto e' largo il doppio: sul telefono riempie lo schermo, sul PC
+      // cresce quanto basta a leggere e sposta il testo accanto.
+      const { offsetWidth: width, offsetHeight: height } = rootRef.current;
+      const grow = centered ? Math.min(1.4, (window.innerWidth - 20) / (width * 2)) : window.innerWidth >= 1024 ? 1.3 : 1;
+      const v = (height * (grow - 1)) / 2;
+      const h = (width * (grow - 1)) / 2;
+      setOpened({ spread: grow, room: centered ? `${v + 24}px 0 ${v}px` : `${v}px ${h}px ${v}px ${h + width * grow}px` });
+      onOpen?.();
+    }
     setOpen(next);
     if (!reduce) {
       rotateY.set(next ? 0 : REST_Y);
       rotateX.set(next ? 0 : REST_X);
     }
   };
+
+  const theme = coverTheme(book.titolo, book.autore, genre);
+  // Dorso e retro prendono i colori dal bordo della copertina vera.
+  const skin = book.copertina
+    ? { backgroundColor: theme.bg, backgroundImage: `url(${JSON.stringify(book.copertina)})` }
+    : { backgroundColor: theme.bg };
 
   return (
     <>
@@ -121,28 +189,36 @@ export function Book3D({ book, genre, ownerName, since, stamp, centered = true, 
         onPointerLeave={rest}
         onPointerCancel={rest}
         aria-expanded={open}
-        aria-label={open ? `Chiudi il libro ${book.titolo}` : `Apri il libro ${book.titolo} e leggi l'ex libris`}
-        style={{ visibility: flight ? 'hidden' : 'visible' }}
+        aria-label={open ? `Chiudi il libro ${book.titolo}` : `Apri il libro ${book.titolo} e leggi la prima pagina`}
+        style={{
+          visibility: flight ? 'hidden' : 'visible',
+          margin: open ? room : '0px',
+        }}
         className={`book3d ${className}`}
       >
         <motion.span
           className="book3d-body"
-          style={{ rotateX, rotateY }}
+          style={{ rotateX, rotateY, '--board': theme.bg, '--foil': theme.accent, '--foil-ink': theme.text }}
           initial={false}
-          animate={{ x: open && centered ? '32%' : '0%' }}
+          animate={{ x: open && centered ? `${50 * spread}%` : '0%', scale: open ? spread : 1 }}
           transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 150, damping: 20 }}
         >
-          <span className="book3d-back" />
-          <span className="book3d-pages" />
+          <span className="book3d-shadow" />
+          <span className="book3d-back" style={skin} />
+          <span className="book3d-spine" style={skin}>
+            <span>{excerpt(book.titolo, 34)}</span>
+          </span>
+          <span className="book3d-edge book3d-edge-top" />
+          <span className="book3d-edge book3d-edge-bottom" />
+          <span className="book3d-edge book3d-edge-right" />
           <span className="book3d-page">
-            <span className="font-display font-bold">Ex libris</span>
-            <span>{ownerName ? `Portato da ${ownerName}` : 'Libro della classe'}</span>
-            {since && <span>In libreria dal {since}</span>}
+            <FirstPage book={book} text={text} real={realText} />
           </span>
           <motion.span
             className="book3d-front"
             initial={false}
-            animate={{ rotateY: open ? -152 : 0 }}
+            style={{ z: 'var(--front-z)' }}
+            animate={{ rotateY: open ? -178 : 0 }}
             transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 95, damping: 17 }}
           >
             <BookCover
@@ -153,7 +229,10 @@ export function Book3D({ book, genre, ownerName, since, stamp, centered = true, 
               eager
               className="w-full h-full rounded-r-lg rounded-l-[3px]"
             />
-            <span className="book3d-endpaper" />
+            <span className="book3d-board" />
+            <span className="book3d-endpaper">
+              <ExLibris ownerName={ownerName} since={since} />
+            </span>
             {stamp}
           </motion.span>
         </motion.span>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'libreria-2ald-v23';
+const CACHE_NAME = 'libreria-2ald-v24';
 // Tetto per gli asset hashati (/assets/*): oltre, via i piu' vecchi,
 // cosi' i deploy successivi non accumulano chunk morti all'infinito.
 const MAX_ASSET_ENTRIES = 80;

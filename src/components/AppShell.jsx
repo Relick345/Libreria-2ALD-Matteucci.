@@ -355,7 +355,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             type="button"
             onClick={() => onChangeTab('catalogo')}
             aria-label="Libreria 2ALD, vai al catalogo"
-            className="app-header-logo flex items-center gap-2 text-left btn-press min-w-0 rounded-full"
+            className="app-header-logo flex items-center gap-2 text-left btn-press min-w-0 md:shrink-0 rounded-full"
           >
             <img
               src="./icons/icon-192.png"
@@ -364,7 +364,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             />
             <span className="font-display text-[15px] sm:text-xl font-bold tracking-tight text-[var(--ink-primary)] whitespace-nowrap truncate">
               {/* Con i tasti admin sul telefono non c'e' posto per tutto */}
-              <span className={isAdmin ? 'hidden sm:inline' : ''}>Libreria </span>
+              <span className={isAdmin ? 'hidden sm:inline md:hidden 2xl:inline' : ''}>Libreria </span>
               <span className="text-[var(--brand-soft-text)]">2ALD</span>
             </span>
           </button>
@@ -499,7 +499,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 }`}
               >
                 <Download size={16} strokeWidth={1.9} aria-hidden="true" />
-                <span className="hidden sm:inline">Installa</span>
+                <span className={isAdmin ? 'hidden 2xl:inline' : 'hidden sm:inline'}>Installa</span>
                 {pwa.canPromptNative && (
                   <span
                     aria-hidden="true"
@@ -522,7 +522,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 {displayName}
               </span>
               {userData.badge && (
-                <span className="hidden lg:inline px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase whitespace-nowrap">
+                <span className={`hidden ${isAdmin ? '2xl:inline' : 'lg:inline'} px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase whitespace-nowrap`}>
                   {userData.badge}
                 </span>
               )}
@@ -538,7 +538,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               className="icon-btn btn-press hover:text-[var(--danger-text)] sm:w-auto sm:px-3.5 sm:gap-1.5 text-xs font-semibold"
             >
               <LogOut size={16} strokeWidth={1.85} aria-hidden="true" />
-              <span className="hidden sm:inline">Esci</span>
+              <span className={isAdmin ? 'hidden 2xl:inline' : 'hidden sm:inline'}>Esci</span>
             </button>
           </div>
         </div>
