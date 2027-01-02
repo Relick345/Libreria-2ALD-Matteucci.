@@ -54,6 +54,25 @@ export function tempoRimanente(ms, now = Date.now()) {
   return `${g}g ${h}h ${m}m`;
 }
 
+/**
+ * "L'ho restituito": viaggia come richiesta di tipo 'proroga' con
+ * restituzione: true, perche' le regole Firestore accettano solo i tipi
+ * gia' noti. Chi cerca le proroghe vere usa isProroga.
+ */
+export const isRestituzione = (r) => r?.tipo === 'proroga' && r.restituzione === true;
+export const isProroga = (r) => r?.tipo === 'proroga' && r.restituzione !== true;
+
+/** Restituzione in attesa per un libro (di chi lo ha adesso), se c'e'. */
+export function restituzioneInAttesa(requests, book) {
+  return (requests || []).find(
+    (r) =>
+      isRestituzione(r) &&
+      r.stato === 'in_attesa' &&
+      r.libroId === book?.id &&
+      r.richiedente_uid === book?.noleggiato_da_uid
+  );
+}
+
 /** Giorni di calendario alla scadenza (negativi se gia' scaduto). */
 export function giorniAllaScadenza(scadenza, now = Date.now()) {
   const ms = toMillis(scadenza);
@@ -985,7 +1004,7 @@ export async function fetchBookSynopsis(book = {}, signal) {
 /* - libri:      noleggiato_da_uid/noleggiato_da,                     */
 /*               caricato_da_uid/caricato_da                          */
 /* - richieste:  richiedente_uid/richiedente (ID deterministici       */
-/*               prestito_|coda_|proroga_<uid>_<libroId>)             */
+/*               prestito_|coda_|proroga_|restituzione_<uid>_<libroId>) */
 /* - recensioni: uid/nomeUtente/avatar/badgeUtente, upvotes/downvotes */
 /*               (ID deterministico recensione_<uid>_<libroId>)       */
 /* - commenti:   uid/nomeUtente/avatar/badgeUtente, recensioneId,     */
@@ -1090,7 +1109,7 @@ function mergeVoteArrays(item, primaryUid, duplicateUids) {
 // ID deterministici verificati per prefisso noto (uid + libroId):
 // una regex generica si confonderebbe con gli underscore nel libroId.
 function deterministicRequestTipo(req) {
-  for (const tipo of ['prestito', 'coda', 'proroga']) {
+  for (const tipo of ['prestito', 'coda', 'proroga', 'restituzione']) {
     if (req.libroId && req.id === `${tipo}_${req.richiedente_uid}_${req.libroId}`) return tipo;
   }
   return null;

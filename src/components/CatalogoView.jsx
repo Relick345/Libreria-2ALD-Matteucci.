@@ -33,6 +33,7 @@ import {
   resolveUser,
   toMillis,
   waitlistPosition,
+  restituzioneInAttesa,
   scadenzaLabel,
 } from '../lib/utils';
 import { Avatar } from './Avatar';
@@ -521,14 +522,16 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   // Urgent reminder for user's own expired or soon-expiring (<= 3 days) loans
   const urgentMyLoans = useMemo(() => {
     if (!user?.uid) return { expired: [], soon: [] };
-    const mine = books.filter((b) => b.stato === 'noleggiato' && b.noleggiato_da_uid === user.uid);
+    const mine = books.filter(
+      (b) => b.stato === 'noleggiato' && b.noleggiato_da_uid === user.uid && !restituzioneInAttesa(requests, b)
+    );
     const expired = mine.filter((b) => isScaduto(b.scadenza, now));
     const soon = mine.filter((b) => {
       if (!b.scadenza || isScaduto(b.scadenza, now)) return false;
       return toMillis(b.scadenza) - now <= 3 * DAY_MS;
     });
     return { expired, soon };
-  }, [books, user?.uid, now]);
+  }, [books, requests, user?.uid, now]);
 
   // Solo libri con almeno 1 recensione reale, ordinati oggettivamente per voti e numero recensioni
   const topRatedBooks = useMemo(() => {
