@@ -70,6 +70,7 @@ export function SocialView({ onOpenReview, onReply }) {
           score,
         };
       })
+      .filter((u) => u.score > 0) // chi non ha ancora letto niente non sta sul podio
       .sort((a, b) => b.score - a.score || b.readCount - a.readCount);
   }, [users, reviews]);
 

@@ -207,9 +207,10 @@ function ChangeEmail({ initialEmail, onDone }) {
 export function VerifyEmailScreen() {
   const { pendingVerification, resendPendingVerification } = useLibrary();
   const { esistente, sentAt, email, emailAttuale, serveLaPassword } = pendingVerification;
-  const [changing, setChanging] = useState(false);
+  // null = decide serveLaPassword; poi comanda chi tocca i tasti.
+  const [changing, setChanging] = useState(null);
 
-  if (changing || serveLaPassword) {
+  if (changing ?? serveLaPassword) {
     return (
       <ChangeEmail
         key="change"
