@@ -632,7 +632,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             .map((u) => `${u.nome || 'Senza nome'} (${u.id})`)
                             .join(', ')}.\n` +
                           'Ruolo più alto, badge e avatar vengono conservati. I profili duplicati verranno eliminati: azione non annullabile.\n' +
-                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication e fai riattivare le notifiche all’utente dal profilo rimasto.',
+                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication.',
                         tone: 'danger',
                         confirmLabel: 'Unisci profili',
                       });

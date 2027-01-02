@@ -18,7 +18,6 @@ import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
 import { useTheme, ACCENT_OPTIONS } from '../../hooks/useTheme';
 import { Avatar } from '../Avatar';
-import { NotificationsCard } from '../NotificationsCard';
 
 export function ProfileModal({ open, onClose, pwa }) {
   const {
@@ -30,7 +29,6 @@ export function ProfileModal({ open, onClose, pwa }) {
     resendVerificationEmail,
     linkGoogleAccount,
     wishlist,
-    isDemo,
   } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
@@ -191,7 +189,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setThemeMode(id)}
+                      onClick={(e) => setThemeMode(id, e)}
                       className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors btn-press ${
                         active
                           ? 'bg-[var(--brand)] text-white shadow-xs'
@@ -220,7 +218,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                       type="button"
                       title={opt.label}
                       aria-label={`Colore ${opt.label}`}
-                      onClick={() => setAccent(opt.id)}
+                      onClick={(e) => setAccent(opt.id, e)}
                       style={{ backgroundColor: opt.color }}
                       className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform btn-press ${
                         selected ? 'scale-110 ring-2 ring-offset-2 ring-[var(--ink-primary)] ring-offset-[var(--bg-subtle)]' : 'opacity-85 hover:opacity-100'
@@ -233,13 +231,6 @@ export function ProfileModal({ open, onClose, pwa }) {
               </div>
             </div>
           </div>
-
-          {/* Notifiche push: stato onesto, permesso solo da tap (in demo anteprima) */}
-          <NotificationsCard
-            uid={user.uid}
-            isDemo={Boolean(isDemo)}
-            notificheAttive={Boolean(userData.notificheAttive)}
-          />
 
           {/* Name & Email */}
           <div className="space-y-3">

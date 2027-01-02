@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
@@ -10,16 +10,17 @@ import {
   Check,
   BookX,
   Star,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   LayoutGrid,
   List,
   Shuffle,
   UserRound,
   ArrowRight,
-  Bell,
-  BellRing,
+  ChevronLeft,
+  ChevronRight,
+  BookCheck,
+  ListPlus,
+  ListChecks,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,6 +37,8 @@ import {
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
+import { BookRoulette } from './BookRoulette';
+import { LoanStamp } from './Book3D';
 
 function loadCatalogViewMode() {
   try {
@@ -361,7 +364,7 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
         onScroll={onScroll}
         onPointerDown={cancelProgrammatic}
         onWheel={cancelProgrammatic}
-        className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] py-1.5 sm:py-2"
+        className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] pt-3 pb-1.5 sm:pt-[18px] sm:pb-2"
       >
         {rendered.map((b, i) => {
           const dist = i - activeIdx;
@@ -460,6 +463,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   const carouselRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [roulette, setRoulette] = useState(null); // { pool, pick }
+  // Libri richiesti in questa visita: solo su questi il timbro "cade".
+  const [stampedIds, setStampedIds] = useState(() => new Set());
 
   const handleSetViewMode = (next) => {
     setViewMode(next);
@@ -558,7 +564,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   }, [books, statsMap, userData.libri_letti]);
 
   // Libri tornati disponibili per cui sei il PRIMO in coda: avviso in
-  // cima al catalogo solo a chi tocca, coerente con la push di restituzione.
+  // cima al catalogo solo a chi tocca, lo stesso ordine della coda.
   const waitlistReturned = useMemo(() => {
     if (!user?.uid || !Array.isArray(waitlist)) return [];
     const myIds = new Set(
@@ -624,8 +630,11 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     const pool = unreadAvailable.length > 0 ? unreadAvailable : anyAvailable.length > 0 ? anyAvailable : books;
     if (pool.length === 0) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    toast.success(`Consiglio per te: "${pick.titolo}"`);
-    onSelectBook(pick.id);
+    if (pool.length < 2 || prefersReducedMotion()) {
+      onSelectBook(pick.id);
+      return;
+    }
+    setRoulette({ pool, pick });
   };
 
   const filteredBooks = useMemo(() => {
@@ -801,7 +810,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           aria-label={`Apri ${waitlistReturned[0].titolo}, tornato disponibile`}
           className="w-full min-h-[44px] rounded-2xl px-3.5 py-2 bg-[var(--ok-soft)] text-[var(--ok-text)] flex items-center gap-2 text-left btn-press"
         >
-          <BellRing size={16} strokeWidth={2.1} className="shrink-0" aria-hidden="true" />
+          <BookCheck size={16} strokeWidth={2.1} className="shrink-0" aria-hidden="true" />
           <span className="flex-1 min-w-0 truncate text-xs sm:text-sm font-bold">
             {waitlistReturned.length === 1
               ? `«${waitlistReturned[0].titolo}» è tornato disponibile e sei il primo in coda: richiedilo ora!`
@@ -1472,7 +1481,6 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   >
                     {b.stato === 'disponibile' ? (
                       <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[9.5px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
-                        <span aria-hidden="true" className="status-dot-live" />
                         <Check size={9} strokeWidth={2.5} />
                         <span className="hidden sm:inline">Disponibile</span>
                         <span className="sm:hidden">Libero</span>
@@ -1490,6 +1498,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       </span>
                     )}
                   </motion.div>
+                  {giaRichiesto && (
+                    <LoanStamp fresh={stampedIds.has(b.id)} className="loan-stamp-card" />
+                  )}
                 </BookAuraStage>
 
                 <div className="p-2.5 sm:p-5 pt-1.5 sm:pt-3 flex flex-col flex-1">
@@ -1554,6 +1565,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                           setRequestingId(b.id);
                           try {
                             await richiediPrestito(b.id);
+                            setStampedIds((prev) => new Set(prev).add(b.id));
                           } catch (err) {
                             toast.error(err.message || "Errore durante l'invio della richiesta.");
                           } finally {
@@ -1607,8 +1619,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                               : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                           }`}
                         >
-                          {inWaitlist(b.id) ? <BellRing size={13} strokeWidth={2.1} /> : <Bell size={13} strokeWidth={2.1} />}
-                          {inWaitlist(b.id) ? 'Sei in coda' : 'Avvisami quando torna'}
+                          {inWaitlist(b.id) ? <ListChecks size={13} strokeWidth={2.1} /> : <ListPlus size={13} strokeWidth={2.1} />}
+                          {inWaitlist(b.id) ? 'Sei in coda' : 'Mettiti in coda'}
                         </motion.button>
                       )}
                       </>
@@ -1620,6 +1632,20 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           })}
         </div>
       )}
+      <AnimatePresence>
+        {roulette && (
+          <BookRoulette
+            key={roulette.pick.id}
+            pool={roulette.pool}
+            pick={roulette.pick}
+            onCancel={() => setRoulette(null)}
+            onDone={() => {
+              onSelectBook(roulette.pick.id);
+              setRoulette(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

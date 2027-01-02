@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useDragControls, useReducedMotion } from 'motion/react';
-import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, Bell, BellRing } from 'lucide-react';
+import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, ListPlus, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import {
@@ -14,7 +14,8 @@ import {
   toMillis,
 } from '../lib/utils';
 import { Avatar } from './Avatar';
-import { BookAuraStage, BookCover } from './BookCover';
+import { BookAuraStage } from './BookCover';
+import { Book3D, LoanStamp } from './Book3D';
 import { getBookSpineTheme } from '../lib/utils';
 import { StarDisplay } from './StarRating';
 import { ReviewList } from './ReviewThread';
@@ -60,6 +61,9 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
   } = useLibrary();
 
   const [requesting, setRequesting] = useState(false);
+  const [justRequested, setJustRequested] = useState(false);
+  const closeTimerRef = useRef(0);
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
   const dragControls = useDragControls();
   const reduceMotion = useReducedMotion();
 
@@ -229,7 +233,9 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     setRequesting(true);
     try {
       await richiediPrestito(book.id);
-      onClose();
+      // Il timbro cade sulla copertina, poi la scheda si chiude da sola.
+      setJustRequested(true);
+      closeTimerRef.current = setTimeout(onClose, 1500);
     } catch (err) {
       toast.error(err.message || "Errore durante l'invio della richiesta.");
     } finally {
@@ -369,8 +375,8 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                 : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
             }`}
           >
-            {inWaitlist ? <BellRing size={13} strokeWidth={2.1} /> : <Bell size={13} strokeWidth={2.1} />}
-            {inWaitlist ? 'Sei in coda' : 'Avvisami quando torna'}
+            {inWaitlist ? <ListChecks size={13} strokeWidth={2.1} /> : <ListPlus size={13} strokeWidth={2.1} />}
+            {inWaitlist ? 'Sei in coda' : 'Mettiti in coda'}
           </motion.button>
         )}
 
@@ -400,6 +406,23 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     </motion.div>
   );
 
+  const genere = book.genere || book.categoria || '';
+  const book3d = (className) => (
+    <Book3D
+      book={book}
+      genre={genere}
+      ownerName={owner?.nome}
+      since={toMillis(book.data_aggiunta) ? formatShortDate(book.data_aggiunta) : ''}
+      className={className}
+      centered={!isDesktop}
+      stamp={
+        giaRichiesto || justRequested ? (
+          <LoanStamp date={formatShortDate(now)} fresh={justRequested} />
+        ) : null
+      }
+    />
+  );
+
   const spineTheme = getBookSpineTheme(book.titolo);
   const hasHeroImg = Boolean(book.copertina && book.copertina.trim().length > 4);
 
@@ -407,12 +430,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     <div className="flex flex-col h-full overflow-hidden text-[var(--ink-primary)]">
       <div className="flex-1 overflow-y-auto overscroll-contain pb-8">
         {/* Mobile vertical blurred cover stage */}
-        <motion.div
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.82, y: 18, rotate: -2.5 }}
-          animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 340, damping: 26 }}
-          className="md:hidden will-change-transform"
-        >
+        {!isDesktop && (
           <BookAuraStage
             src={book.copertina}
             title={book.titolo}
@@ -420,13 +438,14 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             genre={book.genere || book.categoria || ''}
             eager
             intensity="hero"
-            className="pt-9 pb-5 px-4"
-            coverClassName="w-[118px] aspect-[2/3] rounded-xl"
+            className="pt-10 pb-7 px-4"
+            cover={book3d('w-[124px]')}
           />
-        </motion.div>
+        )}
 
         {/* PC Side-by-side Split Blurred Hero */}
-        <div className="hidden md:block relative overflow-hidden">
+        {isDesktop && (
+        <div className="relative overflow-hidden">
           {hasHeroImg ? (
             <img
               src={book.copertina}
@@ -452,27 +471,14 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             className="absolute inset-0 pointer-events-none"
           />
           <div className="relative z-10 flex items-center gap-8 px-9 pt-9 pb-7">
-            <motion.div
-              initial={{ opacity: 0, y: 12, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className="shrink-0"
-            >
-              <BookCover
-                src={book.copertina}
-                title={book.titolo}
-                author={book.autore}
-                genre={book.genere || book.categoria || ''}
-                eager
-                className="w-40 lg:w-44 aspect-[2/3] rounded-2xl"
-              />
-            </motion.div>
+            <div className="book3d-slot shrink-0 pr-4">{book3d('w-40 lg:w-44')}</div>
             <div className="flex-1 min-w-0">{heroHeaderBlock}</div>
           </div>
         </div>
+        )}
 
         <div className="px-4 md:px-9 pt-1.5 md:pt-2 space-y-4 sm:space-y-6">
-          <div className="md:hidden">{heroHeaderBlock}</div>
+          {!isDesktop && heroHeaderBlock}
 
           {book.stato === 'noleggiato' && borrower && (
             <div
@@ -578,15 +584,17 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           <motion.button
             type="button"
             whileTap={{ scale: 0.98 }}
-            disabled={giaRichiesto || requesting}
+            disabled={giaRichiesto || requesting || justRequested}
             onClick={handleRequestLoan}
             className={`w-full min-h-[52px] py-3 rounded-2xl font-bold text-[15px] sm:text-base ${
-              giaRichiesto
+              giaRichiesto || justRequested
                 ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
                 : 'btn-brand'
             }`}
           >
-            {giaRichiesto
+            {justRequested
+              ? 'Richiesta inviata'
+              : giaRichiesto
               ? 'Richiesta di prestito già in attesa'
               : requesting
               ? 'Invio richiesta...'

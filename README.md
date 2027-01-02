@@ -4,7 +4,9 @@ Applicazione web della biblioteca di classe **2ALD**, costruita con React, Vite,
 
 ## Funzionalità principali
 - **Catalogo**: ricerca istantanea (scorciatoia `/` su desktop), filtri per stato (`Disponibili`, `In prestito`, `Scaduti`, `Da leggere`), ordinamento e copertine editoriali automatiche in caso di URL mancante.
-- **I Miei Libri**: prestiti attivi con timer in tempo reale, richieste in attesa, lista *Da leggere* e storico libri letti.
+- **I Miei Libri**: prestiti attivi con timer in tempo reale, scadenza da salvare nel calendario (Google, Apple o Outlook), richieste in attesa, lista *Da leggere* e storico libri letti.
+- **Consigliami**: lo scaffale scorre e si ferma su un libro disponibile che non hai ancora letto.
+- **Scheda libro**: libro 3D da inclinare e aprire, link condivisibile; il tasto Indietro la chiude.
 - **Recensioni & Social**: voti a stelle con distribuzione, commenti annidati con GIF e foto, classifica lettori.
 - **Proponi un Libro**: ricerca automatica da catalogo internazionale (Open Library) o inserimento manuale con anteprima copertina.
 - **Admin & L'Olimpo**: approvazione richieste, gestione prestiti e utenti, pannello di controllo supremo.

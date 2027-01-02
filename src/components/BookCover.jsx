@@ -142,7 +142,7 @@ export function BookCover({
       className={`book-cover book-cover-fallback relative overflow-hidden img-outline book-spine-effect book-pages-edge book-cover-frame flex flex-col select-none ${className}`}
     >
       <span aria-hidden="true" className="book-cover-inner-frame" style={{ borderColor: `${theme.accent}59` }} />
-      <div aria-hidden="true" className="relative flex flex-1 min-h-0 flex-col">
+      <div aria-hidden="true" className="book-cover-body relative flex flex-1 min-h-0 flex-col">
         {/* Autore in alto, come sulle copertine vere */}
         {cleanAuthor && !compact ? (
           <p className="book-cover-author text-clamp-2">{cleanAuthor}</p>
@@ -189,6 +189,7 @@ export function BookAuraStage({
   intensity = 'card',
   className = '',
   coverClassName = 'w-24 sm:w-32 aspect-[2/3] rounded-xl',
+  cover = null,
   children,
 }) {
   const [failed, setFailed] = useState(false);
@@ -250,14 +251,16 @@ export function BookAuraStage({
       />
 
       <div className="relative z-10 book-aura-object">
-        <BookCover
-          src={src}
-          title={title}
-          author={author}
-          genre={genre}
-          eager={eager}
-          className={coverClassName}
-        />
+        {cover || (
+          <BookCover
+            src={src}
+            title={title}
+            author={author}
+            genre={genre}
+            eager={eager}
+            className={coverClassName}
+          />
+        )}
       </div>
 
       {children}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Backpack,
   Heart,
@@ -9,7 +9,9 @@ import {
   PenSquare,
   Pencil,
   Upload,
-  BellRing,
+  ListChecks,
+  CalendarPlus,
+  ChevronDown,
   BookOpen,
   Bookmark,
   BookCheck,
@@ -20,6 +22,7 @@ import {
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import { DAY_MS, formatShortDate, isScaduto, toMillis, waitlistPosition } from '../lib/utils';
+import { downloadLoanIcs, googleCalendarUrl } from '../lib/calendar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { AnimatedNumber } from './AnimatedNumber';
 
@@ -44,6 +47,52 @@ function scadenzaLabel(scadenza, now) {
 }
 
 const GIORNI_PROROGA = 14;
+
+/** Promemoria vero: la scadenza finisce nel calendario di chi ha il libro. */
+function CalendarReminder({ book }) {
+  const [open, setOpen] = useState(false);
+  const option =
+    'min-h-[44px] px-3 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-semibold inline-flex items-center justify-center text-center btn-press';
+  return (
+    <div onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-[var(--ink-secondary)] btn-press"
+      >
+        <CalendarPlus size={15} strokeWidth={2} aria-hidden="true" />
+        Segna la scadenza in calendario
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          aria-hidden="true"
+          className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <a href={googleCalendarUrl(book)} target="_blank" rel="noopener noreferrer" className={option}>
+                Google Calendar
+              </a>
+              <button type="button" onClick={() => downloadLoanIcs(book)} className={option}>
+                Apple o Outlook
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoCatalog }) {
   const {
@@ -334,6 +383,8 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     </div>
                   </div>
 
+                  {!scaduto && giorni !== null && <CalendarReminder book={b} />}
+
                   {puoChiedereProroga && (
                     <button
                       type="button"
@@ -429,7 +480,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       {waitlistBooks.length > 0 && (
         <section className="space-y-2.5 sm:space-y-3.5">
           <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] flex items-center gap-2">
-            <BellRing size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+            <ListChecks size={16} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
             <span>In coda ({waitlistBooks.length})</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">

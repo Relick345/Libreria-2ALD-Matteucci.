@@ -106,7 +106,7 @@ export function DemoLibraryProvider({ children }) {
           toast.info(`Rimosso dalla coda per "${book?.titolo}"`);
           return prev.filter((w) => w.id !== mine.id);
         }
-        toast.success(`Sei in coda per "${book?.titolo}": ti avvisiamo quando torna`);
+        toast.success(`Sei in coda per "${book?.titolo}": quando tocca a te lo vedi in cima al catalogo`);
         return [
           ...prev,
           { id: `w-${Date.now()}`, tipo: 'coda', stato: 'in_coda', libroId, titolo: book?.titolo, richiedente: 'Riccardo', richiedente_uid: user.uid, data: Date.now() },

@@ -59,10 +59,12 @@ function ShelfBooks({ className = '' }) {
   return (
     <div aria-hidden="true" className={`auth-shelf shelf-hero ${className}`}>
       <span className="absolute inset-y-0 left-0 z-[5] w-48 bg-gradient-to-r from-[#171233]/90 via-[#171233]/55 to-transparent pointer-events-none" />
-      <p className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 z-10 font-display text-white font-bold text-[15px] sm:text-lg leading-tight">
+      <p className="auth-shelf-label absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 z-10 font-display text-white font-bold text-[15px] leading-tight">
         Lo scaffale
         <br />
-        della tua classe
+        della tua
+        <br />
+        classe
       </p>
       <div className="absolute right-3 sm:right-4 bottom-[7px] z-[1]">
         <div className="auth-shelf-books">
@@ -74,8 +76,8 @@ function ShelfBooks({ className = '' }) {
                 color: book.fg,
                 width: book.w,
                 height: book.h,
-                transform: i === 3 ? 'rotate(-4deg)' : undefined,
-                transformOrigin: 'bottom center',
+                '--lean': i === 3 ? '-4deg' : '0deg',
+                '--i': i,
               }}
               className="shelf-book auth-shelf-book"
             >
