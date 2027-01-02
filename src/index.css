@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Scala dei testi piccoli: niente misure a mano sotto i 13px.
+   micro = badge e contatori, caption = testo secondario. */
+@theme {
+  --text-micro: 0.6875rem;
+  --text-caption: 0.75rem;
+}
+
 :root {
   --bg-ground: #F6F8FC;
   --bg-surface: rgba(255, 255, 255, 0.94);
@@ -1392,4 +1399,120 @@ html.theme-animating *::after {
 @media (prefers-reduced-motion: reduce) {
   .auth-shelf-book, .mobile-floating-dock button[aria-current='page'] svg { animation: none; }
   .book3d-slot { transition: none; }
+}
+
+/* ===== GIRO 7: telefono prima di tutto ===== */
+
+/* Area di tocco da 44px attorno a pulsanti che restano piccoli da vedere */
+.tap-area { position: relative; }
+.tap-area::before { content: ''; position: absolute; inset: -0.55rem -0.2rem; }
+
+.dock-badge { font-size: 0.6875rem; }
+
+@media (max-width: 767px) {
+  /* Sotto i 16px l'iPhone ingrandisce la pagina a ogni campo toccato */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select { font-size: 1rem; }
+  .field-input:not(textarea) { min-height: 3rem; }
+
+  /* Header che si ritira scorrendo in giu': 56px in piu' per i libri.
+     La fascia della tacca resta coperta. */
+  .app-header, .sticky-search { transition: transform 260ms var(--ease-out); }
+  html[data-compact] .app-header,
+  html[data-compact] .sticky-search { transform: translateY(calc(var(--header-h) * -1)); }
+  html[data-compact] .demo-badge { visibility: hidden; }
+}
+
+/* --- Sfogliare i libri dalla scheda --- */
+.book-browse { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.book-browse img { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.book-peek {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: 84px;
+  transition: opacity 200ms ease;
+  animation: peekIn 420ms 160ms var(--ease-out) backwards;
+}
+.book-peek-prev { left: -30px; --from: -50px; transform: translateY(-50%) rotate(-7deg); }
+.book-peek-next { right: -30px; --from: 50px; transform: translateY(-50%) rotate(7deg); }
+.book-peek .book-cover { box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.5); }
+.book-browse:has(.book3d[aria-expanded='true']) .book-peek { opacity: 0; pointer-events: none; }
+@keyframes peekIn { from { translate: var(--from) 0; opacity: 0; } }
+
+/* --- Scanner del codice a barre --- */
+.scanner {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: #0B0718;
+  color: #fff;
+}
+.scanner-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner-bar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.875rem 0;
+}
+.scanner-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 7, 24, 0.62);
+  color: #fff;
+}
+.scanner-frame {
+  position: relative;
+  width: min(82vw, 22rem);
+  aspect-ratio: 1.75;
+  border-radius: 18px;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 200vmax rgba(11, 7, 24, 0.5);
+  overflow: hidden;
+  transition: border-color 160ms ease, transform 260ms var(--ease-out);
+}
+.scanner-frame.is-found { border-color: #34D399; transform: scale(0.94); }
+.scanner-line {
+  position: absolute;
+  inset: 0 8% auto;
+  height: 3px;
+  border-radius: 2px;
+  background: #FBBF24;
+  box-shadow: 0 0 14px #FBBF24;
+  animation: scanSweep 1.7s ease-in-out infinite alternate;
+}
+@keyframes scanSweep { from { transform: translateY(12px); } to { transform: translateY(calc(min(82vw, 22rem) / 1.75 - 24px)); } }
+.scanner-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 30rem;
+  padding: 1.1rem 1rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 24px 24px 0 0;
+  background: var(--bg-card-solid);
+  color: var(--ink-primary);
+}
+
+.photo-pick:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Login stretto: quattro dorsi, lontani da etichetta e tasto del tema */
+@media (max-width: 480px) {
+  .auth-shelf-book:nth-child(-n + 4) { display: none; }
+  .auth-shelf-books { margin-right: 3.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header, .sticky-search, .scanner-frame { transition: none; }
+  .book-peek, .scanner-line { animation: none; }
 }

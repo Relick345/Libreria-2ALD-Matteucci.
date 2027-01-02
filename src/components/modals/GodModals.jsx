@@ -64,7 +64,7 @@ export function RadarModal({ open, onClose }) {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                   <span className="text-sm font-semibold truncate">{u.nome}</span>
                 </div>
-                <span className="text-[11px] uppercase font-bold text-[#9AA2AE]">{u.ruolo}</span>
+                <span className="text-caption uppercase font-bold text-[#9AA2AE]">{u.ruolo}</span>
               </div>
             ))
           ) : (
@@ -133,7 +133,7 @@ export function SguardoDivinoModal({ uid, onClose }) {
             <h3 className="font-display text-lg font-bold text-[var(--ink-primary)]">{target.nome}</h3>
           </div>
           {target.badge && (
-            <span className="mt-1 px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase">
+            <span className="mt-1 px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase">
               {target.badge}
             </span>
           )}

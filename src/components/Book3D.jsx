@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { BookCover } from './BookCover';
@@ -67,6 +67,29 @@ export function Book3D({ book, genre, ownerName, since, stamp, centered = true, 
     // Solo al montaggio: la scheda nasce a ogni libro aperto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Il libro segue l'inclinazione del telefono. Dove serve un permesso
+  // (iPhone) gli eventi non arrivano e resta il movimento col dito: non
+  // vale la pena interrompere con una richiesta.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (reduce) return undefined;
+    if (!window.matchMedia('(pointer: coarse)').matches) return undefined;
+    let base = null;
+    const limit = (v, max) => Math.max(-max, Math.min(max, v));
+    const onTilt = ({ beta, gamma }) => {
+      if (beta === null || gamma === null || openRef.current) return;
+      // Riferimento = come si tiene il telefono; si riadatta piano piano.
+      if (!base) base = { beta, gamma };
+      base.beta += (beta - base.beta) * 0.01;
+      base.gamma += (gamma - base.gamma) * 0.01;
+      rotateY.set(REST_Y + limit((gamma - base.gamma) * 1.3, 34));
+      rotateX.set(REST_X - limit((beta - base.beta) * 0.9, 18));
+    };
+    window.addEventListener('deviceorientation', onTilt);
+    return () => window.removeEventListener('deviceorientation', onTilt);
+  }, [reduce, rotateX, rotateY]);
 
   const tilt = (e) => {
     if (reduce || open) return;

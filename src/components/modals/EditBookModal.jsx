@@ -179,7 +179,7 @@ export function EditBookModal({ bookId, onClose }) {
                 type="button"
                 disabled={fetchingTrama}
                 onClick={handleAutoTrama}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[11px] font-bold btn-press disabled:opacity-60"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-caption font-bold btn-press disabled:opacity-60"
               >
                 <Sparkles size={12} />
                 {fetchingTrama ? 'Ricerca...' : 'Compila automaticamente'}

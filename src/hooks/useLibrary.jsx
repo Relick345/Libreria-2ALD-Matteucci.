@@ -135,7 +135,7 @@ function PasswordSetupOverlay({ email, required, onSubmit, onLater, onLogout }) 
             ? ' Per completare l’iscrizione scegli anche una password: così potrai accedere allo stesso account sia con Google sia con email e password, senza creare doppioni.'
             : ' Aggiungi una password per poter accedere allo stesso account anche con email e password, non solo con Google.'}
         </p>
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-bold">
+        <div className="mt-3 flex flex-wrap gap-1.5 text-caption font-bold">
           <span className="px-2.5 py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)]">
             Google collegato
           </span>

@@ -53,7 +53,7 @@ function writeUrl({ tab, bookId }, { replace = false } = {}) {
   if (bookId) params.set('book', bookId);
   const query = params.toString();
   const url = `${window.location.pathname}${query ? `?${query}` : ''}`;
-  if (replace) window.history.replaceState(null, '', url);
+  if (replace) window.history.replaceState(window.history.state, '', url);
   else window.history.pushState({ libreria: bookId ? 'book' : 'tab' }, '', url);
 }
 
@@ -85,6 +85,8 @@ function AppContent() {
   const [tab, setTab] = useState(() => readUrl().tab);
   const [selectedBookId, setSelectedBookId] = useState(() => readUrl().bookId);
   const bookRef = useRef(selectedBookId);
+  // Ordine in cui si sfogliano i libri dalla scheda (quello della griglia).
+  const [browseIds, setBrowseIds] = useState(null);
   const [tabDirection, setTabDirection] = useState(1);
   const tabRef = useRef(tab);
   const [profileOpen, setProfileOpen] = useState(
@@ -170,15 +172,21 @@ function AppContent() {
     (nextTab) => {
       const target = validTab(nextTab);
       if (!target) return;
-      if (target !== tabRef.current) writeUrl({ tab: target });
+      if (target === tabRef.current) {
+        // Ritoccare la sezione aperta riporta in cima, come nelle app.
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      writeUrl({ tab: target });
       showTab(target);
       touchActive();
     },
     [showTab, touchActive]
   );
 
-  const openBook = useCallback((id) => {
+  const openBook = useCallback((id, ids) => {
     if (!validBookId(id) || bookRef.current === id) return;
+    if (!bookRef.current) setBrowseIds(Array.isArray(ids) ? ids : null);
     writeUrl({ tab: tabRef.current, bookId: id }, { replace: Boolean(bookRef.current) });
     bookRef.current = id;
     setSelectedBookId(id);
@@ -332,9 +340,11 @@ function AppContent() {
 
               <AnimatePresence>
                 {selectedBookId && (
-                  <Suspense key={`book-${selectedBookId}`} fallback={null}>
+                  <Suspense key="book" fallback={null}>
                     <BookDetailSheet
                       bookId={selectedBookId}
+                      browseIds={browseIds}
+                      onNavigate={openBook}
                       onClose={closeBook}
                       onReply={(target) => setReplyTarget(target)}
                       onOpenReview={(id) => setReviewBookId(id)}

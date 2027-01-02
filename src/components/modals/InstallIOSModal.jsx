@@ -306,7 +306,7 @@ export function InstallGuideModal({ open, onClose, pwa }) {
               <h2 id="install-guide-title" className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-snug">
                 Installa o aggiungi alla Home
               </h2>
-              <p className="text-[11px] font-semibold text-[var(--brand-soft-text)] mt-0.5 truncate">
+              <p className="text-caption font-semibold text-[var(--brand-soft-text)] mt-0.5 truncate">
                 Rilevato: {deviceInfo.osLabel} · {deviceInfo.browserLabel}
               </p>
             </div>
@@ -384,7 +384,7 @@ export function InstallGuideModal({ open, onClose, pwa }) {
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug">{title}</p>
-                  <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] mt-0.5 leading-relaxed text-pretty">{desc}</p>
+                  <p className="text-caption sm:text-xs text-[var(--ink-secondary)] mt-0.5 leading-relaxed text-pretty">{desc}</p>
                 </div>
               </div>
             ))}

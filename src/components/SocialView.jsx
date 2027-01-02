@@ -194,7 +194,7 @@ export function SocialView({ onOpenReview, onReply }) {
                 {Icon && <Icon size={13} strokeWidth={1.75} />}
                 <span>{item.label}</span>
                 {item.badge && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand)] text-white text-[9.5px] sm:text-[10px] font-bold tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand)] text-white text-micro sm:text-micro font-bold tabular-nums">
                     {item.badge}
                   </span>
                 )}
@@ -218,7 +218,7 @@ export function SocialView({ onOpenReview, onReply }) {
                 Hai {booksToReview.length}{' '}
                 {booksToReview.length === 1 ? 'libro pronto da recensire' : 'libri pronti da recensire'}
               </p>
-              <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)]">
+              <p className="text-caption sm:text-xs text-[var(--ink-secondary)]">
                 Racconta com&apos;è stato e aiuta gli altri a scegliere.
               </p>
             </div>
@@ -264,7 +264,7 @@ export function SocialView({ onOpenReview, onReply }) {
                     className="pt-4 pb-2.5 px-2 sm:pt-5 sm:pb-4 sm:px-3"
                     coverClassName="w-[74px] sm:w-28 aspect-[2/3] rounded-lg sm:rounded-xl"
                   >
-                    <span className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full bg-black/75 text-white text-[9.5px] sm:text-[11px] font-bold tabular-nums backdrop-blur-xs">
+                    <span className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full bg-black/75 text-white text-micro sm:text-caption font-bold tabular-nums backdrop-blur-xs">
                       <MessageSquare size={10} />
                       {reviewCount}
                     </span>
@@ -364,7 +364,7 @@ export function SocialView({ onOpenReview, onReply }) {
                     className="w-full h-full rounded-full"
                   />
                 </div>
-                <p className="mt-2 text-[11px] sm:text-xs text-[var(--ink-muted)] tabular-nums">
+                <p className="mt-2 text-caption sm:text-xs text-[var(--ink-muted)] tabular-nums">
                   {pct}% · mancano {Math.max(0, goal - totalRead)} {plural(Math.max(0, goal - totalRead), 'libro', 'libri')}
                 </p>
               </div>
@@ -433,7 +433,7 @@ export function SocialView({ onOpenReview, onReply }) {
                         {u.nome}
                         {isMe && <span className="text-[var(--brand-soft-text)]"> (Tu)</span>}
                       </p>
-                      <p className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)] tabular-nums text-center leading-tight">
+                      <p className="text-micro sm:text-caption text-[var(--ink-muted)] tabular-nums text-center leading-tight">
                         <span className="block min-[420px]:inline">
                           {u.readCount} {plural(u.readCount, 'letto', 'letti')}
                         </span>
@@ -446,7 +446,7 @@ export function SocialView({ onOpenReview, onReply }) {
                         className={`mt-1.5 px-2.5 py-0.5 rounded-full font-extrabold tabular-nums ${
                           isFirst
                             ? 'bg-[var(--warn-soft)] text-[var(--warn-text)] text-xs sm:text-sm'
-                            : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[11px] sm:text-xs'
+                            : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-caption sm:text-xs'
                         }`}
                       >
                         {u.score} pt
@@ -511,7 +511,7 @@ export function SocialView({ onOpenReview, onReply }) {
                               {isMe && ' (Tu)'}
                             </span>
                             {u.badge && (
-                              <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase shrink-0">
+                              <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase shrink-0">
                                 <Award size={10} />
                                 {u.badge}
                               </span>
