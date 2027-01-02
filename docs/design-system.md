@@ -23,6 +23,8 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Apri un libro | La copertina vola nella scheda | `Book3D`, `coverFlight.js` |
 | Scorri nella scheda | Il libro esce, il vicino prende il posto | `BookDetailSheet` (`goTo`) |
 | Salva o richiedi | Il libro salta nello zaino della dock | `flyToBackpack` |
+| Scansiona un codice | Il libro cade nell'anteprima | `ProponiView` |
+| Invia la proposta | Il libro salta nello zaino | `flyToBackpack` |
 | Richiedi | Timbro sulla copertina | `LoanStamp` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
 | Inclina il telefono | Il libro 3D lo segue (Android) | `Book3D` |

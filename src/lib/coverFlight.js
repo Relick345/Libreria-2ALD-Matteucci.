@@ -33,8 +33,8 @@ export function getFlightOrigin() {
 }
 
 /** Copia di una copertina che viaggia da dove si trova fino a `to`. */
-function flyClone(cover, to, { lift = 0, spin = 0, duration = 520, fade = 1, easing }) {
-  const from = cover.getBoundingClientRect();
+function flyClone(cover, to, { start, lift = 0, spin = 0, duration = 520, fade = 1, easing }) {
+  const from = start || cover.getBoundingClientRect();
   if (!from.width || reduced()) return Promise.resolve(false);
   const ghost = cover.cloneNode(true);
   ghost.setAttribute('aria-hidden', 'true');
@@ -66,14 +66,23 @@ function flyClone(cover, to, { lift = 0, spin = 0, duration = 520, fade = 1, eas
   ).finally(() => ghost.remove());
 }
 
-/** Il libro salta nello zaino ("Miei libri") e lo zaino rimbalza. */
-export async function flyToBackpack(cover) {
+/**
+ * Il libro salta nello zaino ("Miei libri") e lo zaino rimbalza.
+ * Se la copertina e' fuori schermo parte da `fallback` (il pulsante toccato).
+ */
+export async function flyToBackpack(cover, fallback) {
   const target = [...document.querySelectorAll('[data-backpack]')].find((el) => el.getBoundingClientRect().width);
   if (!cover || !target) return;
   const r = target.getBoundingClientRect();
   const size = 15;
   const to = { left: r.left + r.width / 2 - size / 2, top: r.top + r.height / 2 - size, width: size, height: size * 1.5 };
-  const landed = await flyClone(cover, to, { lift: 54, spin: 16, duration: 680, fade: 0.9 });
+  const c = cover.getBoundingClientRect();
+  let start;
+  if (fallback && (c.bottom < 60 || c.top > window.innerHeight - 60)) {
+    const f = fallback.getBoundingClientRect();
+    start = { left: f.left + f.width / 2 - 36, top: f.top + f.height / 2 - 90, width: 72, height: 108 };
+  }
+  const landed = await flyClone(cover, to, { start, lift: 54, spin: 16, duration: 680, fade: 0.9 });
   if (!landed) return;
   try { navigator.vibrate?.(12); } catch { /* niente aptica */ }
   target.animate(

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Search, Check, AlertCircle, ScanBarcode, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import { fetchItalianSynopsis, normalizeText, searchItalianBooks } from '../lib/utils';
 import { lookupIsbn } from '../lib/isbn';
+import { flyToBackpack } from '../lib/coverFlight';
 import { BookAuraStage, BookCover } from './BookCover';
 import { BarcodeScanner } from './BarcodeScanner';
 import { PhotoPicker } from './PhotoPicker';
@@ -12,6 +13,7 @@ import { useBackToClose } from '../hooks/useBackToClose';
 
 export function ProponiView() {
   const { inviaProposta, books } = useLibrary();
+  const reduceMotion = useReducedMotion();
 
   const [queryText, setQueryText] = useState('');
   const [results, setResults] = useState([]);
@@ -28,9 +30,19 @@ export function ProponiView() {
   const [filePreview, setFilePreview] = useState('');
   const [fetchingTrama, setFetchingTrama] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [scanning, setScanning] = useState(false);
+  // ?scan=1: scorciatoia dell'icona sulla schermata Home.
+  const [scanning, setScanning] = useState(() => new URLSearchParams(window.location.search).get('scan') === '1');
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('scan')) return;
+    url.searchParams.delete('scan');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   useBackToClose('scanner', scanning, () => setScanning(false));
   const [lookingUp, setLookingUp] = useState(false);
+  const previewRef = useRef(null);
+  // Cambia a ogni libro compilato da solo: fa entrare la copertina.
+  const [arrival, setArrival] = useState(0);
 
   useEffect(() => {
     const q = queryText.trim();
@@ -65,24 +77,25 @@ export function ProponiView() {
     setTitolo(item.title);
     setAutore(item.author);
     setAnno(item.year);
-    if (item.genre) setGenere(item.genre);
-    if (item.coverUrl) {
-      setUrlCopertina(item.coverUrl);
-      setFile(null);
-      setFilePreview('');
-    }
+    // Tutto del libro nuovo: niente copertina o trama di quello di prima.
+    setGenere(item.genre || '');
+    setTrama(item.synopsis || '');
+    setUrlCopertina(item.coverUrl || '');
+    setFile(null);
+    setFilePreview('');
+    setArrival((n) => n + 1);
+    previewRef.current?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
     setResults([]);
     setQueryText('');
 
     if (item.synopsis) {
-      setTrama(item.synopsis);
       toast.success(`Compilato "${item.title}" con copertina e trama`);
     } else {
       toast.success(`Compilato "${item.title}". Cerco la trama...`);
       try {
         const extra = await fetchItalianSynopsis(item.title, item.author);
         if (extra?.synopsis) {
-          setTrama(extra.synopsis);
+          setTrama((current) => current || extra.synopsis);
           toast.success('Trama trovata e inserita');
         }
       } catch {
@@ -139,6 +152,7 @@ export function ProponiView() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const submitButton = e.currentTarget.querySelector('button[type="submit"]');
     setSubmitting(true);
     try {
       await inviaProposta({
@@ -150,6 +164,8 @@ export function ProponiView() {
         file,
         url_copertina: urlCopertina,
       });
+      // La proposta ora si segue da "Miei Libri": il libro ci vola dentro.
+      flyToBackpack(previewRef.current?.querySelector('.book-cover'), submitButton);
       setTitolo('');
       setAutore('');
       setAnno('');
@@ -280,13 +296,22 @@ export function ProponiView() {
       {/* Main Form */}
       <form onSubmit={handleSubmit} className="surface-card p-4 sm:p-7 space-y-4 sm:space-y-5">
         <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-center sm:items-start">
-          <BookAuraStage
-            src={coverPreview}
-            title={titolo || 'Anteprima'}
-            author={autore}
-            className="w-32 py-3 px-3 sm:w-40 sm:py-4 sm:px-4 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] shrink-0"
-            coverClassName="w-20 sm:w-24 aspect-[2/3] rounded-lg sm:rounded-xl"
-          />
+          <motion.div
+            ref={previewRef}
+            key={arrival}
+            initial={arrival && !reduceMotion ? { y: -46, rotate: -9, scale: 1.14, opacity: 0 } : false}
+            animate={{ y: 0, rotate: 0, scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 17 }}
+            className="shrink-0"
+          >
+            <BookAuraStage
+              src={coverPreview}
+              title={titolo || 'Anteprima'}
+              author={autore}
+              className="w-32 py-3 px-3 sm:w-40 sm:py-4 sm:px-4 rounded-xl sm:rounded-2xl bg-[var(--bg-subtle)] shrink-0"
+              coverClassName="w-20 sm:w-24 aspect-[2/3] rounded-lg sm:rounded-xl"
+            />
+          </motion.div>
 
           <div className="flex-1 w-full space-y-3 sm:space-y-4">
             <div>
