@@ -16,6 +16,8 @@ import { ChaosEngine } from './components/ChaosEngine';
 import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
+import { trackCoverClick } from './lib/coverFlight';
+import { useBackToClose } from './hooks/useBackToClose';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
 
 const PrestitiView = lazy(() => import('./components/PrestitiView').then((m) => ({ default: m.PrestitiView })));
@@ -38,6 +40,24 @@ const validTab = (t) => (TAB_ORDER.includes(t) ? t : null);
 const validBookId = (id) =>
   typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null;
 
+const readUrl = () => {
+  const params = new URLSearchParams(window.location.search);
+  return { tab: validTab(params.get('tab')) || 'catalogo', bookId: validBookId(params.get('book')) };
+};
+
+/* L'indirizzo segue la schermata: il tasto Indietro chiude la scheda del
+   libro o torna alla sezione di prima, e ricaricando resti dove eri. */
+function writeUrl({ tab, bookId }, { replace = false } = {}) {
+  const params = new URLSearchParams();
+  if (isDemoMode()) params.set('demo', '1');
+  if (tab !== 'catalogo') params.set('tab', tab);
+  if (bookId) params.set('book', bookId);
+  const query = params.toString();
+  const url = `${window.location.pathname}${query ? `?${query}` : ''}`;
+  if (replace) window.history.replaceState(window.history.state, '', url);
+  else window.history.pushState({ libreria: bookId ? 'book' : 'tab' }, '', url);
+}
+
 function TabFallback() {
   return (
     <div role="status" aria-label="Caricamento sezione" className="space-y-3 sm:space-y-5">
@@ -57,18 +77,17 @@ function TabFallback() {
 }
 
 function AppContent() {
-  const { authReady, user, isAdmin, isGod, touchActive } = useLibrary();
+  const { authReady, user, isAdmin, isGod, isLoaded, touchActive } = useLibrary();
   const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
 
-  // Deep link (anche fuori demo, es. da notifica): ?tab=prestiti&book=<id>,
-  // entrambi validati; tab admin/god restano comunque protette dai ruoli sotto.
-  const [tab, setTab] = useState(
-    () => validTab(new URLSearchParams(window.location.search).get('tab')) || 'catalogo'
-  );
-  const [selectedBookId, setSelectedBookId] = useState(() =>
-    validBookId(new URLSearchParams(window.location.search).get('book'))
-  );
+  // Link diretto: ?tab=prestiti&book=<id>, entrambi validati; le tab
+  // admin/god restano comunque protette dai ruoli sotto.
+  const [tab, setTab] = useState(() => readUrl().tab);
+  const [selectedBookId, setSelectedBookId] = useState(() => readUrl().bookId);
+  const bookRef = useRef(selectedBookId);
+  // Ordine in cui si sfogliano i libri dalla scheda (quello della griglia).
+  const [browseIds, setBrowseIds] = useState(null);
   const [tabDirection, setTabDirection] = useState(1);
   const tabRef = useRef(tab);
   const [profileOpen, setProfileOpen] = useState(
@@ -79,12 +98,56 @@ function AppContent() {
   const [editBookId, setEditBookId] = useState(null);
   const [radarOpen, setRadarOpen] = useState(false);
   const [sguardoUid, setSguardoUid] = useState(null);
+  useBackToClose(
+    'modale',
+    Boolean(profileOpen || reviewBookId || replyTarget || editBookId || radarOpen || sguardoUid),
+    () => {
+      setProfileOpen(false);
+      setReviewBookId(null);
+      setReplyTarget(null);
+      setEditBookId(null);
+      setRadarOpen(false);
+      setSguardoUid(null);
+    }
+  );
 
   useEffect(() => {
     tabRef.current = tab;
-    if (tab === 'admin' && !isAdmin) setTab('catalogo');
-    if (tab === 'god' && !isGod) setTab('catalogo');
-  }, [tab, isAdmin, isGod]);
+    // Il ruolo arriva col profilo: prima di allora non si decide nulla.
+    if (!isLoaded) return;
+    if ((tab === 'admin' && !isAdmin) || (tab === 'god' && !isGod)) {
+      setTab('catalogo');
+      writeUrl({ tab: 'catalogo', bookId: bookRef.current }, { replace: true });
+    }
+  }, [tab, isAdmin, isGod, isLoaded]);
+
+  // Le altre schermate si scaricano a riposo, quando il service worker
+  // e' pronto a salvarle: si aprono subito e funzionano anche offline.
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (import.meta.env.PROD) await navigator.serviceWorker?.ready;
+      if (cancelled) return;
+      Promise.allSettled([
+        import('./components/BookDetailSheet'),
+        import('./components/PrestitiView'),
+        import('./components/SocialView'),
+        import('./components/ProponiView'),
+        import('./components/modals/ProfileModal'),
+      ]);
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [signedIn]);
+
+  useEffect(() => {
+    document.addEventListener('click', trackCoverClick, true);
+    return () => document.removeEventListener('click', trackCoverClick, true);
+  }, []);
 
   useEffect(() => {
     const mqDesktop = window.matchMedia?.('(min-width: 768px)');
@@ -108,49 +171,60 @@ function AppContent() {
     };
   }, [pwa.deviceInfo.isAppleMobile, pwa.deviceInfo.os]);
 
+  const showTab = useCallback((target) => {
+    const from = TAB_ORDER.indexOf(tabRef.current);
+    const to = TAB_ORDER.indexOf(target);
+    if (to !== from) setTabDirection(to > from ? 1 : -1);
+    tabRef.current = target;
+    setTab(target);
+    // Istantaneo: lo smooth combatteva con la transizione direzionale.
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
   const handleChangeTab = useCallback(
     (nextTab) => {
       const target = validTab(nextTab);
       if (!target) return;
-      const from = TAB_ORDER.indexOf(tabRef.current);
-      const to = TAB_ORDER.indexOf(target);
-      if (to !== from) setTabDirection(to > from ? 1 : -1);
-      tabRef.current = target;
-      setTab(target);
+      if (target === tabRef.current) {
+        // Ritoccare la sezione aperta riporta in cima, come nelle app.
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      writeUrl({ tab: target });
+      showTab(target);
       touchActive();
-      // Istantaneo: lo smooth combatteva con la transizione direzionale.
-      window.scrollTo({ top: 0, behavior: 'instant' });
     },
-    [touchActive]
+    [showTab, touchActive]
   );
 
-  // Navigazione da notifica con app gia' aperta: messaggio dal service
-  // worker (type LIBRERIA_NAVIGATE), unico listener. L'evento custom
-  // 'libreria:navigate' resta accettato per compatibilita'.
-  useEffect(() => {
-    const navigate = (detail) => {
-      if (!detail || typeof detail !== 'object') return;
-      const targetTab = validTab(detail.tab);
-      const bookId = validBookId(detail.bookId ?? detail.book);
-      if (targetTab) handleChangeTab(targetTab);
-      if (bookId) setSelectedBookId(bookId);
-    };
-    const onCustom = (e) => navigate(e.detail);
-    const onSwMessage = (e) => {
-      const data = e.data;
-      if (data?.type === 'LIBRERIA_NAVIGATE') navigate(data.detail || data.payload || data);
-    };
-    window.addEventListener('libreria:navigate', onCustom);
-    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
-    return () => {
-      window.removeEventListener('libreria:navigate', onCustom);
-      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
-    };
-  }, [handleChangeTab]);
+  const openBook = useCallback((id, ids) => {
+    if (!validBookId(id) || bookRef.current === id) return;
+    if (!bookRef.current) setBrowseIds(Array.isArray(ids) ? ids : null);
+    writeUrl({ tab: tabRef.current, bookId: id }, { replace: Boolean(bookRef.current) });
+    bookRef.current = id;
+    setSelectedBookId(id);
+  }, []);
 
-  // Le push ad app aperta le mostra il service worker come notifiche
-  // di sistema; il click arriva qui come messaggio SW LIBRERIA_NAVIGATE
-  // (unico listener, sopra: niente bridge duplicato in notifications.js).
+  const closeBook = useCallback(() => {
+    if (!bookRef.current) return;
+    bookRef.current = null;
+    setSelectedBookId(null);
+    // Aperta da qui: si torna indietro. Arrivati da un link: si ripulisce l'URL.
+    if (window.history.state?.libreria === 'book') window.history.back();
+    else writeUrl({ tab: tabRef.current }, { replace: true });
+  }, []);
+
+  // Tasto Indietro / Avanti del browser o del telefono.
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readUrl();
+      bookRef.current = next.bookId;
+      setSelectedBookId(next.bookId);
+      if (next.tab !== tabRef.current) showTab(next.tab);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [showTab]);
 
   return (
     <>
@@ -236,14 +310,14 @@ function AppContent() {
                   >
                     {effectiveTab === 'catalogo' ? (
                       <CatalogoView
-                        onSelectBook={(id) => setSelectedBookId(id)}
+                        onSelectBook={openBook}
                         onGoLoans={() => handleChangeTab('prestiti')}
                       />
                     ) : (
                       <Suspense fallback={<TabFallback />}>
                         {effectiveTab === 'prestiti' && (
                           <PrestitiView
-                            onSelectBook={(id) => setSelectedBookId(id)}
+                            onSelectBook={openBook}
                             onOpenReview={(id) => setReviewBookId(id)}
                             onOpenEditBook={(id) => setEditBookId(id)}
                             onGoCatalog={() => handleChangeTab('catalogo')}
@@ -279,10 +353,12 @@ function AppContent() {
 
               <AnimatePresence>
                 {selectedBookId && (
-                  <Suspense key={`book-${selectedBookId}`} fallback={null}>
+                  <Suspense key="book" fallback={null}>
                     <BookDetailSheet
                       bookId={selectedBookId}
-                      onClose={() => setSelectedBookId(null)}
+                      browseIds={browseIds}
+                      onNavigate={openBook}
+                      onClose={closeBook}
                       onReply={(target) => setReplyTarget(target)}
                       onOpenReview={(id) => setReviewBookId(id)}
                     />

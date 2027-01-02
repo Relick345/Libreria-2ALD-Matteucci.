@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useDragControls, useReducedMotion } from 'motion/react';
-import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, Bell, BellRing } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { animate, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react';
+import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, ListPlus, ListChecks } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import {
@@ -15,6 +15,8 @@ import {
 } from '../lib/utils';
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
+import { Book3D, LoanStamp } from './Book3D';
+import { flyAside, flyToBackpack, setFlightOrigin } from '../lib/coverFlight';
 import { getBookSpineTheme } from '../lib/utils';
 import { StarDisplay } from './StarRating';
 import { ReviewList } from './ReviewThread';
@@ -39,7 +41,7 @@ function useIsDesktop() {
   return isDesktop;
 }
 
-export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
+export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onReply, onOpenReview }) {
   const isDesktop = useIsDesktop();
   const {
     books,
@@ -60,6 +62,20 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
   } = useLibrary();
 
   const [requesting, setRequesting] = useState(false);
+  const [justRequested, setJustRequested] = useState(false);
+  const closeTimerRef = useRef(0);
+  const scrollRef = useRef(null);
+  const heroRef = useRef(null);
+  const swipeRef = useRef(null);
+  const swipedAtRef = useRef(0);
+  const swipeX = useMotionValue(0);
+  // Cambiando libro la scheda resta aperta: si riparte da capo.
+  useEffect(() => {
+    setJustRequested(false);
+    setRequesting(false);
+    scrollRef.current?.scrollTo({ top: 0 });
+    return () => clearTimeout(closeTimerRef.current);
+  }, [bookId]);
   const dragControls = useDragControls();
   const reduceMotion = useReducedMotion();
 
@@ -78,6 +94,57 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
   }, [bookId, onClose]);
 
   const book = books.find((b) => b.id === bookId);
+
+  // Vicini da sfogliare: nell'ordine della griglia da cui si arriva,
+  // altrimenti in ordine alfabetico.
+  const { prev, next, place } = useMemo(() => {
+    const byId = new Map(books.map((b) => [b.id, b]));
+    let list = (browseIds || []).map((id) => byId.get(id)).filter(Boolean);
+    let i = list.findIndex((b) => b.id === bookId);
+    if (i < 0) {
+      list = [...books].sort((a, b) => String(a.titolo).localeCompare(String(b.titolo), 'it'));
+      i = list.findIndex((b) => b.id === bookId);
+    }
+    return { prev: list[i - 1], next: list[i + 1], place: i < 0 ? '' : `${i + 1} di ${list.length}` };
+  }, [books, browseIds, bookId]);
+
+  const goTo = (side) => {
+    const target = side === 'next' ? next : prev;
+    if (!target) return;
+    const hero = heroRef.current;
+    flyAside(hero?.querySelector('.book3d .book-cover'), side === 'next' ? 'left' : 'right');
+    setFlightOrigin(hero?.querySelector(`[data-peek="${side}"] .book-cover`));
+    try { navigator.vibrate?.(6); } catch { /* niente aptica */ }
+    onNavigate(target.id);
+  };
+
+  // Scorrimento orizzontale sulla copertina: il browser tiene per se'
+  // quello verticale (touch-action: pan-y).
+  const onSwipeStart = (e) => {
+    swipeRef.current = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+  };
+  const onSwipeMove = (e) => {
+    const s = swipeRef.current;
+    if (!s || reduceMotion) return;
+    const dx = e.clientX - s.x;
+    const blocked = dx < 0 ? !next : !prev;
+    swipeX.set(dx * (blocked ? 0.12 : 0.45));
+  };
+  const onSwipeEnd = (e) => {
+    const s = swipeRef.current;
+    swipeRef.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const speed = Math.abs(dx) / Math.max(1, e.timeStamp - s.t);
+    const far = Math.abs(dx) > 56 || (Math.abs(dx) > 24 && speed > 0.5);
+    if (e.type === 'pointerup' && far && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.4) {
+      swipedAtRef.current = Date.now();
+      goTo(dx < 0 ? 'next' : 'prev');
+      swipeX.set(0);
+      return;
+    }
+    animate(swipeX, 0, { type: 'spring', stiffness: 420, damping: 30 });
+  };
 
   const bookReviews = useMemo(() => {
     if (!bookId) return [];
@@ -229,7 +296,13 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     setRequesting(true);
     try {
       await richiediPrestito(book.id);
-      onClose();
+      // Il timbro cade sulla copertina, poi la scheda si chiude da sola.
+      setJustRequested(true);
+      closeTimerRef.current = setTimeout(() => {
+        const cover = heroRef.current?.querySelector('.book3d .book-cover');
+        onClose();
+        flyToBackpack(cover);
+      }, 1500);
     } catch (err) {
       toast.error(err.message || "Errore durante l'invio della richiesta.");
     } finally {
@@ -267,6 +340,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     2 + (book.stato === 'noleggiato' && book.noleggiato_da_uid !== user?.uid ? 1 : 0) + (canReview ? 1 : 0) + 1;
   const heroHeaderBlock = (
     <motion.div
+      key={book.id}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
@@ -279,38 +353,38 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             initial={{ scale: 0.7, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] sm:text-xs font-bold"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-caption sm:text-xs font-bold"
           >
             <Check size={11} strokeWidth={2.3} />
             Disponibile
           </motion.span>
         ) : scaduto ? (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-[11px] sm:text-xs font-bold">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)] text-caption sm:text-xs font-bold">
             <AlertTriangle size={11} strokeWidth={2.2} />
             Prestito scaduto
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-bold">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-caption sm:text-xs font-bold">
             <Clock size={11} strokeWidth={2} />
             In prestito
           </span>
         )}
 
         {(book.genere || book.categoria) && (
-          <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[11px] sm:text-xs font-bold">
+          <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-caption sm:text-xs font-bold">
             {book.genere || book.categoria}
           </span>
         )}
 
         {book.stato === 'noleggiato' && !scaduto && book.scadenza && toMillis(book.scadenza) - now <= 3 * 86_400_000 && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] sm:text-xs font-extrabold">
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-caption sm:text-xs font-extrabold">
             <Clock size={11} strokeWidth={2.2} aria-hidden="true" />
             Scade presto
           </span>
         )}
 
         {book.data_pubblicazione && (
-          <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[11px] sm:text-xs font-semibold tabular-nums">
+          <span className="px-2.5 py-0.5 sm:py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-caption sm:text-xs font-semibold tabular-nums">
             {book.data_pubblicazione}
           </span>
         )}
@@ -323,7 +397,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
         {book.autore}
       </p>
       {owner && (
-        <div className="mt-1.5 inline-flex items-center justify-center md:justify-start gap-1.5 text-[11px] sm:text-xs text-[var(--ink-muted)]">
+        <div className="mt-1.5 inline-flex items-center justify-center md:justify-start gap-1.5 text-caption sm:text-xs text-[var(--ink-muted)]">
           <Avatar src={owner.avatar} name={owner.nome} size="xs" />
           <span>
             Pubblicato da <strong className="font-semibold text-[var(--ink-primary)]">{owner.nome}</strong>
@@ -341,7 +415,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           whileTap={{ scale: 0.94 }}
           aria-pressed={isSaved}
           onClick={() => toggleWishlist(book.id)}
-          className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-[12px] sm:text-xs font-semibold transition-colors ${
+          className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-caption sm:text-xs font-semibold transition-colors ${
             isSaved
               ? 'bg-[#E11D48] text-white'
               : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
@@ -363,14 +437,14 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             whileTap={{ scale: 0.94 }}
             aria-pressed={inWaitlist}
             onClick={() => toggleWaitlist(book.id)}
-            className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-[12px] sm:text-xs font-semibold transition-colors ${
+            className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-caption sm:text-xs font-semibold transition-colors ${
               inWaitlist
                 ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
                 : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
             }`}
           >
-            {inWaitlist ? <BellRing size={13} strokeWidth={2.1} /> : <Bell size={13} strokeWidth={2.1} />}
-            {inWaitlist ? 'Sei in coda' : 'Avvisami quando torna'}
+            {inWaitlist ? <ListChecks size={13} strokeWidth={2.1} /> : <ListPlus size={13} strokeWidth={2.1} />}
+            {inWaitlist ? 'Sei in coda' : 'Mettiti in coda'}
           </motion.button>
         )}
 
@@ -379,7 +453,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => onOpenReview(book.id)}
-            className="inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-[12px] sm:text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
+            className="inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-caption sm:text-xs font-semibold bg-[var(--warn-soft)] text-[var(--warn-text)]"
           >
             <PenSquare size={13} strokeWidth={1.75} />
             Recensisci
@@ -391,7 +465,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           whileTap={{ scale: 0.94 }}
           onClick={handleShareBook}
           aria-label="Condividi libro"
-          className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-[12px] sm:text-xs font-semibold bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors ${actionCells % 2 === 1 ? 'col-span-2 md:col-span-1' : ''}`}
+          className={`inline-flex w-full md:w-auto items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-2xl text-caption sm:text-xs font-semibold bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors ${actionCells % 2 === 1 ? 'col-span-2 md:col-span-1' : ''}`}
         >
           <Share2 size={13} strokeWidth={1.85} />
           Condividi
@@ -400,19 +474,47 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
     </motion.div>
   );
 
+  const genere = book.genere || book.categoria || '';
+  const book3d = (className) => (
+    <Book3D
+      key={book.id}
+      book={book}
+      genre={genere}
+      ownerName={owner?.nome}
+      since={toMillis(book.data_aggiunta) ? formatShortDate(book.data_aggiunta) : ''}
+      className={className}
+      centered={!isDesktop}
+      stamp={
+        giaRichiesto || justRequested ? (
+          <LoanStamp date={formatShortDate(now)} fresh={justRequested} />
+        ) : null
+      }
+    />
+  );
+
   const spineTheme = getBookSpineTheme(book.titolo);
   const hasHeroImg = Boolean(book.copertina && book.copertina.trim().length > 4);
 
   const innerContent = (
     <div className="flex flex-col h-full overflow-hidden text-[var(--ink-primary)]">
-      <div className="flex-1 overflow-y-auto overscroll-contain pb-8">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain pb-8">
         {/* Mobile vertical blurred cover stage */}
-        <motion.div
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.82, y: 18, rotate: -2.5 }}
-          animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 340, damping: 26 }}
-          className="md:hidden will-change-transform"
-        >
+        {!isDesktop && (
+          <div
+            ref={heroRef}
+            onPointerDown={onSwipeStart}
+            onPointerMove={onSwipeMove}
+            onPointerUp={onSwipeEnd}
+            onPointerCancel={onSwipeEnd}
+            onClickCapture={(e) => {
+              // Il click che chiude uno scorrimento non deve aprire il libro.
+              if (Date.now() - swipedAtRef.current < 350) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
+            className="book-browse"
+          >
           <BookAuraStage
             src={book.copertina}
             title={book.titolo}
@@ -420,13 +522,43 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             genre={book.genere || book.categoria || ''}
             eager
             intensity="hero"
-            className="pt-9 pb-5 px-4"
-            coverClassName="w-[118px] aspect-[2/3] rounded-xl"
-          />
-        </motion.div>
+            className="pt-10 pb-7 px-4"
+            cover={<motion.div style={{ x: swipeX }}>{book3d('w-[132px]')}</motion.div>}
+          >
+            {[['prev', prev], ['next', next]].map(
+              ([side, b]) =>
+                b && (
+                  <button
+                    key={`${side}-${b.id}`}
+                    type="button"
+                    data-peek={side}
+                    onClick={() => goTo(side)}
+                    aria-label={`${side === 'next' ? 'Libro successivo' : 'Libro precedente'}: ${b.titolo}`}
+                    className={`book-peek book-peek-${side}`}
+                  >
+                    <BookCover
+                      src={b.copertina}
+                      title={b.titolo}
+                      author={b.autore}
+                      genre={b.genere || b.categoria || ''}
+                      eager
+                      className="w-full aspect-[2/3] rounded-lg"
+                    />
+                  </button>
+                )
+            )}
+            {place && (
+              <span className="absolute bottom-1 inset-x-0 z-10 text-center text-caption font-semibold tabular-nums text-[var(--ink-secondary)]">
+                {place}
+              </span>
+            )}
+          </BookAuraStage>
+          </div>
+        )}
 
         {/* PC Side-by-side Split Blurred Hero */}
-        <div className="hidden md:block relative overflow-hidden">
+        {isDesktop && (
+        <div className="relative overflow-hidden">
           {hasHeroImg ? (
             <img
               src={book.copertina}
@@ -452,27 +584,14 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
             className="absolute inset-0 pointer-events-none"
           />
           <div className="relative z-10 flex items-center gap-8 px-9 pt-9 pb-7">
-            <motion.div
-              initial={{ opacity: 0, y: 12, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className="shrink-0"
-            >
-              <BookCover
-                src={book.copertina}
-                title={book.titolo}
-                author={book.autore}
-                genre={book.genere || book.categoria || ''}
-                eager
-                className="w-40 lg:w-44 aspect-[2/3] rounded-2xl"
-              />
-            </motion.div>
+            <div className="book3d-slot shrink-0 pr-4">{book3d('w-40 lg:w-44')}</div>
             <div className="flex-1 min-w-0">{heroHeaderBlock}</div>
           </div>
         </div>
+        )}
 
         <div className="px-4 md:px-9 pt-1.5 md:pt-2 space-y-4 sm:space-y-6">
-          <div className="md:hidden">{heroHeaderBlock}</div>
+          {!isDesktop && heroHeaderBlock}
 
           {book.stato === 'noleggiato' && borrower && (
             <div
@@ -483,11 +602,11 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
               }`}
             >
               <div>
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] opacity-75">In prestito a</p>
+                <p className="text-micro font-bold uppercase tracking-[0.08em] opacity-75">In prestito a</p>
                 <p className="text-sm font-bold">{borrower.nome}</p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] opacity-75">
+                <p className="text-micro font-bold uppercase tracking-[0.08em] opacity-75">
                   {scaduto ? 'Scaduto da' : `Scadenza ${formatShortDate(book.scadenza)}`}
                 </p>
                 <p className="text-sm font-bold tabular-nums">
@@ -519,7 +638,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
                     generateFallbackSynopsis(book)}
                 </p>
                 {!book.trama && synopsisState?.bookId === book.id && synopsisState.generated && (
-                  <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[10px] font-bold uppercase tracking-wide">
+                  <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-micro font-bold uppercase tracking-wide">
                     Descrizione generata
                   </span>
                 )}
@@ -578,15 +697,17 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
           <motion.button
             type="button"
             whileTap={{ scale: 0.98 }}
-            disabled={giaRichiesto || requesting}
+            disabled={giaRichiesto || requesting || justRequested}
             onClick={handleRequestLoan}
             className={`w-full min-h-[52px] py-3 rounded-2xl font-bold text-[15px] sm:text-base ${
-              giaRichiesto
+              giaRichiesto || justRequested
                 ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
                 : 'btn-brand'
             }`}
           >
-            {giaRichiesto
+            {justRequested
+              ? 'Richiesta inviata'
+              : giaRichiesto
               ? 'Richiesta di prestito già in attesa'
               : requesting
               ? 'Invio richiesta...'
@@ -662,7 +783,7 @@ export function BookDetailSheet({ bookId, onClose, onReply, onOpenReview }) {
         onDragEnd={(_, info) => {
           if (info.offset.y > 110 || info.velocity.y > 650) onClose();
         }}
-        className="fixed inset-x-0 bottom-0 z-[81] flex h-[92dvh] flex-col rounded-t-[28px] bg-[var(--bg-card-solid)] outline-none shadow-2xl overflow-hidden will-change-transform"
+        className="fixed inset-x-0 bottom-0 z-[81] flex h-[94dvh] flex-col rounded-t-[28px] bg-[var(--bg-card-solid)] outline-none shadow-2xl overflow-hidden will-change-transform"
       >
         <div
           aria-hidden="true"

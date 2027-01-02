@@ -59,10 +59,12 @@ function ShelfBooks({ className = '' }) {
   return (
     <div aria-hidden="true" className={`auth-shelf shelf-hero ${className}`}>
       <span className="absolute inset-y-0 left-0 z-[5] w-48 bg-gradient-to-r from-[#171233]/90 via-[#171233]/55 to-transparent pointer-events-none" />
-      <p className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 z-10 font-display text-white font-bold text-[15px] sm:text-lg leading-tight">
+      <p className="auth-shelf-label absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 z-10 font-display text-white font-bold text-[15px] leading-tight">
         Lo scaffale
         <br />
-        della tua classe
+        della tua
+        <br />
+        classe
       </p>
       <div className="absolute right-3 sm:right-4 bottom-[7px] z-[1]">
         <div className="auth-shelf-books">
@@ -74,12 +76,12 @@ function ShelfBooks({ className = '' }) {
                 color: book.fg,
                 width: book.w,
                 height: book.h,
-                transform: i === 3 ? 'rotate(-4deg)' : undefined,
-                transformOrigin: 'bottom center',
+                '--lean': i === 5 ? '-3deg' : '0deg',
+                '--i': i,
               }}
               className="shelf-book auth-shelf-book"
             >
-              <span className="shelf-book-title text-[10px]">{book.title}</span>
+              <span className="shelf-book-title text-micro">{book.title}</span>
             </span>
           ))}
         </div>
@@ -264,7 +266,7 @@ export function AuthScreen({ pwa }) {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[var(--ink-primary)]">Catalogo aggiornato in tempo reale</p>
-                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                    <p className="text-caption text-[var(--ink-secondary)] leading-relaxed">
                       Vedi subito chi ha portato ogni libro e quali titoli sono disponibili.
                     </p>
                   </div>
@@ -275,7 +277,7 @@ export function AuthScreen({ pwa }) {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[var(--ink-primary)]">Prestiti sotto controllo</p>
-                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                    <p className="text-caption text-[var(--ink-secondary)] leading-relaxed">
                       Conteggio dei giorni rimanenti e lista personale Da leggere.
                     </p>
                   </div>
@@ -286,7 +288,7 @@ export function AuthScreen({ pwa }) {
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[var(--ink-primary)]">Recensioni, GIF e classifiche</p>
-                    <p className="text-[11px] text-[var(--ink-secondary)] leading-relaxed">
+                    <p className="text-caption text-[var(--ink-secondary)] leading-relaxed">
                       Commenta i libri letti insieme ai compagni e vota i migliori.
                     </p>
                   </div>
@@ -296,7 +298,7 @@ export function AuthScreen({ pwa }) {
 
             <div className="pt-6">
               <ShelfBooks className="h-[118px] rounded-2xl" />
-              <p className="text-[11px] font-medium text-[var(--ink-muted)] pt-4">
+              <p className="text-caption font-medium text-[var(--ink-muted)] pt-4">
                 Accesso rapido con Google o con la tua email verificata.
               </p>
             </div>
@@ -486,7 +488,7 @@ export function AuthScreen({ pwa }) {
 
                 <div className="relative my-3.5 sm:my-4 flex items-center">
                   <div className="flex-1 border-t border-[var(--border-subtle)]" />
-                  <span className="px-3 text-[11px] font-semibold text-[var(--ink-muted)]">
+                  <span className="px-3 text-caption font-semibold text-[var(--ink-muted)]">
                     oppure con email
                   </span>
                   <div className="flex-1 border-t border-[var(--border-subtle)]" />
@@ -559,7 +561,7 @@ export function AuthScreen({ pwa }) {
                       <button
                         type="button"
                         onClick={openResetMode}
-                        className="text-[11px] sm:text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
+                        className="py-3.5 -my-3.5 text-caption sm:text-xs font-semibold text-[var(--brand-soft-text)] hover:underline underline-offset-2"
                       >
                         Password dimenticata?
                       </button>
@@ -656,7 +658,7 @@ export function AuthScreen({ pwa }) {
                 {!loading && <ArrowRight size={16} strokeWidth={2} />}
               </motion.button>
               {mode !== 'reset' && (
-                <p className="text-[11px] leading-relaxed text-center text-[var(--ink-muted)] pt-1">
+                <p className="text-caption leading-relaxed text-center text-[var(--ink-muted)] pt-1">
                   Un solo account per email: con Google ti chiederemo anche una password, così
                   potrai accedere in entrambi i modi allo stesso profilo.
                 </p>
@@ -672,7 +674,7 @@ export function AuthScreen({ pwa }) {
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={pwa.triggerInstall}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 min-h-[44px] py-2 sm:px-4 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-[11.5px] sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 min-h-[44px] py-2 sm:px-4 rounded-full bg-[var(--bg-surface)]/85 backdrop-blur-md text-caption sm:text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] shadow-[var(--shadow-card)] transition-colors"
             >
               <Download size={14} strokeWidth={1.9} className="text-[var(--brand-soft-text)] shrink-0" aria-hidden="true" />
               <span>{pwa.installLabel || "Installa l'app"}</span>

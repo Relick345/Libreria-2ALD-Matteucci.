@@ -18,7 +18,6 @@ import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
 import { useTheme, ACCENT_OPTIONS } from '../../hooks/useTheme';
 import { Avatar } from '../Avatar';
-import { NotificationsCard } from '../NotificationsCard';
 
 export function ProfileModal({ open, onClose, pwa }) {
   const {
@@ -30,7 +29,6 @@ export function ProfileModal({ open, onClose, pwa }) {
     resendVerificationEmail,
     linkGoogleAccount,
     wishlist,
-    isDemo,
   } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
@@ -131,7 +129,7 @@ export function ProfileModal({ open, onClose, pwa }) {
               <Avatar src={preview || userData.avatar} name={nome || 'Utente'} size="xl" />
               <span className="absolute inset-1 rounded-full bg-black/45 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                 <Camera size={20} strokeWidth={1.75} />
-                <span className="text-[10px] font-semibold mt-0.5">Cambia</span>
+                <span className="text-micro font-semibold mt-0.5">Cambia</span>
               </span>
               <span className="absolute bottom-1 right-1 w-7 h-7 rounded-full btn-brand border-2 border-[var(--bg-card-solid)] flex items-center justify-center">
                 <Camera size={13} strokeWidth={2} />
@@ -149,7 +147,7 @@ export function ProfileModal({ open, onClose, pwa }) {
               {userData.nome || user.displayName}
             </p>
             {userData.badge && (
-              <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] font-bold uppercase tracking-wide">
+              <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-caption font-bold uppercase tracking-wide">
                 <Award size={12} strokeWidth={2} />
                 {userData.badge}
               </span>
@@ -160,23 +158,23 @@ export function ProfileModal({ open, onClose, pwa }) {
           <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
             <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
               <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myLoansCount}</p>
-              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)]">Prestiti</p>
+              <p className="text-micro sm:text-caption font-medium text-[var(--ink-secondary)]">Prestiti</p>
             </div>
             <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
               <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReadCount}</p>
-              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
+              <p className="text-micro sm:text-caption font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
                 <BookCheck size={11} /> Letti
               </p>
             </div>
             <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
               <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myReviewsCount}</p>
-              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
+              <p className="text-micro sm:text-caption font-medium text-[var(--ink-secondary)] inline-flex items-center gap-0.5">
                 <MessageSquareText size={11} /> Voti
               </p>
             </div>
             <div className="rounded-2xl bg-[var(--bg-subtle)] px-2 py-2.5 text-center">
               <p className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] tabular-nums">{myPublishedCount}</p>
-              <p className="text-[10.5px] sm:text-[11px] font-medium text-[var(--ink-secondary)]">Caricati</p>
+              <p className="text-micro sm:text-caption font-medium text-[var(--ink-secondary)]">Caricati</p>
             </div>
           </div>
 
@@ -191,7 +189,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setThemeMode(id)}
+                      onClick={(e) => setThemeMode(id, e)}
                       className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors btn-press ${
                         active
                           ? 'bg-[var(--brand)] text-white shadow-xs'
@@ -220,9 +218,9 @@ export function ProfileModal({ open, onClose, pwa }) {
                       type="button"
                       title={opt.label}
                       aria-label={`Colore ${opt.label}`}
-                      onClick={() => setAccent(opt.id)}
+                      onClick={(e) => setAccent(opt.id, e)}
                       style={{ backgroundColor: opt.color }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform btn-press ${
+                      className={`tap-area w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform btn-press ${
                         selected ? 'scale-110 ring-2 ring-offset-2 ring-[var(--ink-primary)] ring-offset-[var(--bg-subtle)]' : 'opacity-85 hover:opacity-100'
                       }`}
                     >
@@ -233,13 +231,6 @@ export function ProfileModal({ open, onClose, pwa }) {
               </div>
             </div>
           </div>
-
-          {/* Notifiche push: stato onesto, permesso solo da tap (in demo anteprima) */}
-          <NotificationsCard
-            uid={user.uid}
-            isDemo={Boolean(isDemo)}
-            notificheAttive={Boolean(userData.notificheAttive)}
-          />
 
           {/* Name & Email */}
           <div className="space-y-3">
@@ -263,7 +254,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                   Email account
                 </label>
                 {user.emailVerified ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[10px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-micro font-bold">
                     <MailCheck size={11} strokeWidth={2.2} />
                     Verificata
                   </span>
@@ -271,7 +262,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                   <button
                     type="button"
                     onClick={() => resendVerificationEmail().catch((err) => toast.error(err.message))}
-                    className="text-[11px] font-bold text-[var(--brand-soft-text)] hover:underline"
+                    className="py-3.5 -my-3.5 text-caption font-bold text-[var(--brand-soft-text)] hover:underline"
                   >
                     Invia link di verifica
                   </button>

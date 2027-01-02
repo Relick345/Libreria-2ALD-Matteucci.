@@ -113,7 +113,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold tabular-nums">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 text-caption sm:text-xs font-semibold tabular-nums">
           <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
             {requests.length} in attesa
           </span>
@@ -165,7 +165,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                   style={{ backgroundColor: 'var(--danger-soft)' }}
                   className="surface-card p-4 space-y-1"
                 >
-                  <p className="text-[11px] font-bold text-[var(--danger-text)] tabular-nums">
+                  <p className="text-caption font-bold text-[var(--danger-text)] tabular-nums">
                     {formatDateTime(a.data)}
                   </p>
                   <p className="text-xs font-semibold text-[var(--ink-primary)]">
@@ -217,7 +217,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                        className={`px-2.5 py-0.5 rounded-full text-micro font-bold uppercase tracking-wide ${
                           isBookProposal
                             ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
                             : 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
@@ -258,7 +258,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                   </div>
 
                   {!isBookProposal && (
-                    <div className="text-[11px] sm:text-xs text-[var(--ink-secondary)] space-y-0.5 tabular-nums">
+                    <div className="text-caption sm:text-xs text-[var(--ink-secondary)] space-y-0.5 tabular-nums">
                       <p>
                         Libro:{' '}
                         {!libro ? (
@@ -283,7 +283,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     </div>
                   )}
                   {isBookProposal && r.data && (
-                    <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] tabular-nums">
+                    <p className="text-caption sm:text-xs text-[var(--ink-secondary)] tabular-nums">
                       Proposta del {formatDateTime(r.data)}
                       {r.dati?.genere ? ` · Genere: ${r.dati.genere}` : ''}
                     </p>
@@ -409,7 +409,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           </p>
                           <p
                             title={b.autore}
-                            className="text-[11px] text-[var(--ink-muted)] truncate lg:whitespace-normal lg:line-clamp-1"
+                            className="text-caption text-[var(--ink-muted)] truncate lg:whitespace-normal lg:line-clamp-1"
                           >
                             {b.autore}
                           </p>
@@ -430,7 +430,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           </p>
                         </div>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-caption font-bold">
                           Disponibile
                         </span>
                       )}
@@ -544,7 +544,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
               <div key={group.email} className="surface-card p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-bold text-sm text-[var(--ink-primary)] break-all">{group.email}</p>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[11px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-caption font-bold">
                     {group.users.length} profili
                   </span>
                 </div>
@@ -577,26 +577,26 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-1.5">
                               <strong className="text-sm text-[var(--ink-primary)]">{u.nome || 'Senza nome'}</strong>
-                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-[10px] font-bold uppercase">
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-micro font-bold uppercase">
                                 {u.ruolo || 'utente'}
                               </span>
                               {u.badge && (
-                                <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase">
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase">
                                   {u.badge}
                                 </span>
                               )}
                               {u.id === suggested && (
-                                <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok-text)] text-[10px] font-bold uppercase">
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok-text)] text-micro font-bold uppercase">
                                   Consigliato
                                 </span>
                               )}
                               {u.id === user?.uid && (
-                                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-[10px] font-bold uppercase">
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] text-micro font-bold uppercase">
                                   Sei tu
                                 </span>
                               )}
                             </span>
-                            <span className="block text-[11px] text-[var(--ink-muted)] mt-0.5 break-all">
+                            <span className="block text-caption text-[var(--ink-muted)] mt-0.5 break-all">
                               uid {u.id}
                               {metodi.length > 0
                                 ? ` · accesso: ${metodi.map((m) => (m === 'google.com' ? 'Google' : m === 'password' ? 'password' : m)).join(' + ')}`
@@ -608,7 +608,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               recensioni · {counts.commenti} commenti ·{' '}
                               {Array.isArray(u.libri_letti) ? u.libri_letti.length : 0} libri letti
                             </span>
-                            <span className="block text-[11px] font-semibold text-[var(--ink-secondary)] mt-1">
+                            <span className="block text-caption font-semibold text-[var(--ink-secondary)] mt-1">
                               {isPrimary ? 'Profilo principale: resterà questo' : 'Verrà unito nel principale ed eliminato'}
                             </span>
                           </span>
@@ -632,7 +632,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             .map((u) => `${u.nome || 'Senza nome'} (${u.id})`)
                             .join(', ')}.\n` +
                           'Ruolo più alto, badge e avatar vengono conservati. I profili duplicati verranno eliminati: azione non annullabile.\n' +
-                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication e fai riattivare le notifiche all’utente dal profilo rimasto.',
+                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication.',
                         tone: 'danger',
                         confirmLabel: 'Unisci profili',
                       });
@@ -654,7 +654,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     <Users size={15} strokeWidth={2} />
                     {merging ? 'Unione in corso…' : `Unisci in ${primary?.nome || 'profilo principale'}`}
                   </button>
-                  <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
+                  <p className="text-caption text-[var(--ink-muted)] leading-relaxed">
                     Anteprima dai dati caricati; l’unione rilegge tutto fresco da Firestore prima
                     di scrivere.
                   </p>
@@ -706,12 +706,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           {u.nome}
                         </span>
                         {u.badge && (
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase">
                             {u.badge}
                           </span>
                         )}
                         {isBanned && (
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--danger-soft)] text-[var(--danger-text)] text-[10px] font-bold uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--danger-soft)] text-[var(--danger-text)] text-micro font-bold uppercase">
                             Bannato
                           </span>
                         )}
@@ -720,7 +720,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
 
                     <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
+                        className={`px-2 py-0.5 rounded text-caption font-bold uppercase ${
                           u.ruolo === 'god'
                             ? 'bg-[#171C28] text-[#FBBF24]'
                             : u.ruolo === 'admin'

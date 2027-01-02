@@ -62,11 +62,24 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
     let raf = 0;
     let lastScrolled = window.scrollY > 28;
     let lastTop = window.scrollY > 420;
+    let anchor = window.scrollY; // ultimo punto in cui la direzione e' cambiata
+    let compact = false;
+    const root = document.documentElement;
     setScrolled(lastScrolled);
     setShowScrollTop(lastTop);
     const update = () => {
       raf = 0;
       const y = window.scrollY;
+      // Telefono: scorrendo in giu' l'header si ritira (solo transform),
+      // risalendo torna subito. Vicino alla cima e' sempre visibile.
+      const nextCompact = y < 260 ? false : compact ? y > anchor - 24 : y > anchor + 24;
+      if (nextCompact !== compact) {
+        compact = nextCompact;
+        anchor = y;
+        root.toggleAttribute('data-compact', compact);
+      } else {
+        anchor = compact ? Math.max(anchor, y) : Math.min(anchor, y);
+      }
       const nextScrolled = lastScrolled ? y > 10 : y > 40;
       const nextTop = lastTop ? y > 360 : y > 420;
       if (nextScrolled !== lastScrolled) { lastScrolled = nextScrolled; setScrolled(nextScrolled); }
@@ -74,7 +87,11 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', onScroll); };
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      root.removeAttribute('data-compact');
+    };
   }, []);
 
   /* --- Dock liquid glass (mobile) ---
@@ -392,7 +409,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                       initial={{ scale: 0.4, opacity: 0 }}
                       animate={{ scale: [1.35, 1], opacity: 1 }}
                       transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-                      className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold leading-none tabular-nums ${
+                      className={`px-1.5 py-0.5 rounded-full text-caption font-bold leading-none tabular-nums ${
                         isActive
                           ? 'bg-white/20 text-white'
                           : tab.badgeTone === 'danger'
@@ -503,7 +520,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 {displayName}
               </span>
               {userData.badge && (
-                <span className="hidden lg:inline px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase whitespace-nowrap">
+                <span className="hidden lg:inline px-1.5 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase whitespace-nowrap">
                   {userData.badge}
                 </span>
               )}
@@ -537,7 +554,8 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
         {children}
       </main>
 
-      {/* Floating Scroll-to-Top (sopra dock + badge demo, senza coprirli) */}
+      {/* Torna in cima: solo PC. Sul telefono copriva i pulsanti delle card,
+          li' basta ritoccare la sezione attiva nella dock. */}
       <AnimatePresence>
         {showScrollTop && (
           <motion.button
@@ -548,7 +566,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
             exit={{ opacity: 0, y: 10, scale: 0.9 }}
             transition={{ duration: 0.18 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="fixed right-3.5 sm:right-6 bottom-[calc(8.1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 z-30 w-11 h-11 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-dock)] flex items-center justify-center btn-press"
+            className="hidden md:flex fixed right-6 bottom-6 z-30 w-11 h-11 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-dock)] items-center justify-center btn-press"
           >
             <ArrowUp size={17} strokeWidth={2} aria-hidden="true" />
           </motion.button>
@@ -605,7 +623,10 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 aria-label={tab.badgeLabel ? `${tab.mobileLabel || tab.label}, ${tab.badgeLabel}` : undefined}
                 className="relative flex flex-col min-h-[56px] items-center justify-center gap-[3px] py-1.5 rounded-[20px]"
               >
-                <span className="relative flex items-center justify-center w-14 h-8">
+                <span
+                  data-backpack={tab.id === 'prestiti' || undefined}
+                  className="relative flex items-center justify-center w-14 h-8"
+                >
                   <Icon
                     size={20}
                     strokeWidth={isHighlighted ? 2.1 : 1.8}
@@ -615,7 +636,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                   {tab.badge && <PopBadge value={tab.badge} tone={tab.badgeTone === 'danger' ? 'danger' : 'brand'} />}
                 </span>
                 <span
-                  className={`text-[10.5px] leading-[1.15] transition-colors duration-150 ${
+                  className={`text-micro leading-[1.15] transition-colors duration-150 ${
                     isHighlighted
                       ? 'font-bold text-[var(--brand-soft-text)]'
                       : 'font-medium text-[var(--ink-secondary)]'

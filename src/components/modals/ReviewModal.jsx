@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ImagePlus, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PhotoPicker } from '../PhotoPicker';
 import { useLibrary } from '../../hooks/useLibrary';
 import { StarPicker } from '../StarRating';
 import { GifPicker } from '../GifPicker';
@@ -108,13 +109,12 @@ export function ReviewModal({ bookId, onClose }) {
 
           <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="review-photo"
+              <span
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)]"
               >
                 <ImagePlus size={14} strokeWidth={1.75} />
                 Foto o GIF (opzionale)
-              </label>
+              </span>
               <button
                 type="button"
                 onClick={() => setShowGifPicker((v) => !v)}
@@ -129,13 +129,7 @@ export function ReviewModal({ bookId, onClose }) {
               </button>
             </div>
 
-            <input
-              id="review-photo"
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-[var(--ink-secondary)]"
-            />
+            <PhotoPicker file={file} onPick={setFile} />
 
             {selectedGif && !showGifPicker && (
               <div className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[var(--bg-card-solid)] border border-[var(--brand)]/40">

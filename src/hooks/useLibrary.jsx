@@ -36,7 +36,6 @@ import {
   runTransaction,
   writeBatch,
 } from '../lib/firebase';
-import { notifyPushEvent, registerLoanReminder, cancelLoanReminder } from '../lib/notifications';
 import {
   DAY_MS,
   normalizeText,
@@ -136,7 +135,7 @@ function PasswordSetupOverlay({ email, required, onSubmit, onLater, onLogout }) 
             ? ' Per completare l’iscrizione scegli anche una password: così potrai accedere allo stesso account sia con Google sia con email e password, senza creare doppioni.'
             : ' Aggiungi una password per poter accedere allo stesso account anche con email e password, non solo con Google.'}
         </p>
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-bold">
+        <div className="mt-3 flex flex-wrap gap-1.5 text-caption font-bold">
           <span className="px-2.5 py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)]">
             Google collegato
           </span>
@@ -508,7 +507,7 @@ export function LibraryProvider({ children }) {
         )
       );
 
-      // Coda "avvisami quando torna": documenti separati dalle richieste
+      // Coda per i libri in prestito: documenti separati dalle richieste
       // di prestito (tipo 'coda', stato 'in_coda'), cosi' l'admin non li vede
       // tra le richieste da approvare e i dati esistenti non cambiano.
       unsubs.push(
@@ -1163,7 +1162,7 @@ export function LibraryProvider({ children }) {
         (book.stato === 'disponibile' || book.stato == null) && !book.noleggiato_da_uid;
       if (!disponibile) {
         throw new Error(
-          `"${titolo}" è in prestito${book.noleggiato_da ? ` a ${book.noleggiato_da}` : ''}: mettiti in coda per essere avvisato quando torna.`
+          `"${titolo}" è in prestito${book.noleggiato_da ? ` a ${book.noleggiato_da}` : ''}: mettiti in coda, così quando torna tocca a te.`
         );
       }
       if (reqSnap.exists() && reqSnap.data().stato === 'in_attesa') {
@@ -1230,7 +1229,7 @@ export function LibraryProvider({ children }) {
       }
       const posizione = sortedWaitlistForBook(waitlist, libroId).length + 1;
       toast.success(
-        `Sei in coda per "${book.titolo}" (posizione ${posizione}): avvisiamo prima chi è davanti a te, poi te quando toccherà a te.`
+        `Sei in coda per "${book.titolo}" (posizione ${posizione}): quando tocca a te lo vedi in cima al catalogo.`
       );
     } catch (err) {
       toast.error(err.message || 'Errore con la coda. Riprova.');
@@ -1498,13 +1497,6 @@ export function LibraryProvider({ children }) {
       tx.update(reqRef, { stato: 'approvato' });
       approved = req;
     });
-    notifyPushEvent({
-      uids: [approved.richiedente_uid],
-      title: 'Libro aggiunto al catalogo',
-      body: `"${approved.dati?.titolo}" è ora in Libreria 2ALD.`,
-      tab: 'catalogo',
-      bookId: bookRef.id,
-    });
     toast.success(`"${approved.dati?.titolo}" aggiunto al catalogo`);
   };
 
@@ -1575,31 +1567,14 @@ export function LibraryProvider({ children }) {
           }
         }
       }
-      approved = { req, book, isProroga, g, scadenza };
+      approved = { isProroga, g };
     });
-    const { req, book, isProroga, g, scadenza } = approved;
-    const titoloLibro = req.titolo || book.titolo || 'Il libro';
-    notifyPushEvent({
-      uids: [req.richiedente_uid],
-      title: isProroga ? 'Proroga approvata' : 'Prestito approvato',
-      body: isProroga
-        ? `"${titoloLibro}": +${g} giorni.`
-        : `"${titoloLibro}" è tuo per ${g} giorni. Buona lettura!`,
-      tab: 'prestiti',
-      bookId: req.libroId,
-    });
-    registerLoanReminder({
-      uid: req.richiedente_uid,
-      titolo: titoloLibro,
-      scadenza,
-      bookId: req.libroId,
-    });
+    const { isProroga, g } = approved;
     toast.success(isProroga ? `Proroga approvata (+${g} giorni)` : `Prestito approvato (${g} giorni)`);
   };
 
   const rifiutaRichiesta = async (reqId) => {
     const reqRef = doc(db, 'richieste', reqId);
-    let refused = null;
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(reqRef);
       if (!snap.exists()) throw new Error('Richiesta non trovata: forse è già stata gestita.');
@@ -1608,23 +1583,7 @@ export function LibraryProvider({ children }) {
         throw new Error(`Richiesta già ${req.stato === 'approvato' ? 'approvata' : 'rifiutata'}: niente da fare.`);
       }
       tx.update(reqRef, { stato: 'rifiutato' });
-      refused = req;
     });
-    if (refused?.richiedente_uid) {
-      const titoloLibro = refused.titolo || refused.dati?.titolo || 'Il libro';
-      notifyPushEvent({
-        uids: [refused.richiedente_uid],
-        title:
-          refused.tipo === 'proroga'
-            ? 'Proroga non approvata'
-            : refused.tipo === 'nuovo_libro'
-              ? 'Proposta non approvata'
-              : 'Prestito non approvato',
-        body: `La richiesta per "${titoloLibro}" non è stata approvata.`,
-        tab: 'prestiti',
-        bookId: refused.libroId || '',
-      });
-    }
     toast.info('Richiesta rifiutata');
   };
 
@@ -1641,20 +1600,6 @@ export function LibraryProvider({ children }) {
       noleggiato_da_uid: null,
       scadenza: null,
     });
-    // Niente promemoria "scade domani" per un libro gia' restituito.
-    cancelLoanReminder({ uid: b?.noleggiato_da_uid, bookId: libroId });
-    // Avvisa solo il primo in coda (per data di iscrizione): gli altri
-    // riceveranno l'avviso quando toccherà a loro, niente corse ingiuste.
-    const primoInCoda = sortedWaitlistForBook(waitlist, libroId).find((w) => w.richiedente_uid);
-    if (primoInCoda) {
-      notifyPushEvent({
-        uids: [primoInCoda.richiedente_uid],
-        title: 'Libro tornato disponibile',
-        body: `"${b?.titolo || 'Il libro che aspettavi'}" è di nuovo in libreria e sei il primo in coda: richiedilo ora!`,
-        tab: 'catalogo',
-        bookId: libroId,
-      });
-    }
     toast.success('Libro restituito e tornato disponibile');
   };
 
@@ -1667,16 +1612,6 @@ export function LibraryProvider({ children }) {
     await updateDoc(doc(db, 'libri', libroId), {
       scadenza: nuovaScadenza,
     });
-    // /reminders sostituisce il promemoria stesso uid+libro e azzera i
-    // flag "gia' inviato": il promemoria segue la nuova scadenza.
-    if (b.noleggiato_da_uid) {
-      registerLoanReminder({
-        uid: b.noleggiato_da_uid,
-        titolo: b.titolo || 'Il libro',
-        scadenza: nuovaScadenza,
-        bookId: libroId,
-      });
-    }
     toast.success(g > 0 ? `Prestito esteso di ${g} giorni` : `Prestito ridotto di ${Math.abs(g)} giorni`);
   };
 
@@ -1714,7 +1649,7 @@ export function LibraryProvider({ children }) {
         await deleteDoc(doc(db, 'commenti', c.id)).catch(() => {});
       }
     }
-    // Tutte le richieste collegate: prestiti, proroghe e coda "avvisami"
+    // Tutte le richieste collegate: prestiti, proroghe e coda
     // (query fresca, non solo quelle in attesa già caricate in locale).
     const reqIds = new Set(
       [...requests, ...waitlist].filter((r) => r.libroId === libroId).map((r) => r.id)
@@ -1820,8 +1755,6 @@ export function LibraryProvider({ children }) {
    * Authentication, altrimenti quel metodo di accesso potrebbe
    * ricreare un profilo (l'app ora blocca la ricreazione se esiste gia'
    * un profilo con la stessa email, ma la pulizia va fatta).
-   * Le subscription push del duplicato restano nel Worker sotto il suo
-   * uid: l'utente riattiva le notifiche dal profilo principale.
    */
   const unisciProfiliDuplicati = async ({ email, primaryUid }) => {
     if (!isAdmin) throw new Error('Solo un amministratore può unire i profili duplicati.');

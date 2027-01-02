@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Scala dei testi piccoli: niente misure a mano sotto i 13px.
+   micro = badge e contatori, caption = testo secondario. */
+@theme {
+  --text-micro: 0.6875rem;
+  --text-caption: 0.75rem;
+}
+
 :root {
   --bg-ground: #F6F8FC;
   --bg-surface: rgba(255, 255, 255, 0.94);
@@ -1229,4 +1236,287 @@ html.theme-animating *::after {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+/* ===== GIRO 6: libro 3D, timbro, roulette ===== */
+
+/* Le % di padding si misurano sul genitore, non sulla copertina: nelle
+   miniature dentro righe larghe il titolo spariva. Con cqw la misura e'
+   sempre la larghezza della copertina stessa. */
+.book-cover-fallback { padding: 0; }
+.book-cover-body { margin: 9cqw 9cqw 8cqw 15cqw; min-width: 0; }
+@container (max-width: 58px) {
+  .book-cover-body { margin: 8cqw 7cqw 8cqw 15cqw; }
+  .book-cover-title { font-size: clamp(6.5px, var(--cover-title-size, 16cqw), 10px); }
+  .book-cover-publisher { display: none; }
+}
+
+/* Un solo alone per card: il secondo blur sulla stessa immagine costa e non si vede. */
+@media (pointer: coarse) {
+  .surface-card-interactive .book-aura-halo { display: none; }
+  .surface-card-interactive .book-aura-blur { will-change: auto; }
+}
+
+/* --- Libro 3D --- */
+.book3d {
+  --depth: 20px;
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  perspective: 900px;
+  touch-action: pan-y;
+}
+.book3d-body,
+.book3d-front {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-style: preserve-3d;
+}
+.book3d-front { transform-origin: left center; }
+.book3d-front > .book-cover { backface-visibility: hidden; box-shadow: none; }
+.book3d-endpaper,
+.book3d-back,
+.book3d-page {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px 8px 8px 3px;
+}
+/* Interno della copertina, visibile solo quando e' aperta */
+.book3d-endpaper {
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+  border-radius: 8px 3px 3px 8px;
+  background: linear-gradient(90deg, #E4DAF7, #CFC0EE);
+}
+.book3d-back {
+  transform: translateZ(calc(var(--depth) * -1));
+  background: #1B1038;
+  box-shadow: 18px 24px 34px -10px rgba(15, 23, 42, 0.5);
+}
+.book3d-pages {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: 2px;
+  width: var(--depth);
+  transform-origin: right center;
+  transform: rotateY(90deg);
+  background: repeating-linear-gradient(90deg, #FBF8F0 0 1px, #DAD4C4 1px 2px);
+}
+.book3d-page {
+  transform: translateZ(-1px);
+  inset: 2px 3px 2px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.6rem;
+  text-align: center;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: #33264F;
+  background: linear-gradient(90deg, #DCD6C8, #FCFAF4 14%);
+}
+.book3d-page > :first-child { font-size: 0.9375rem; }
+
+/* PC: aprendosi il libro sposta il testo invece di coprirlo */
+.book3d-slot { transition: margin-left 420ms var(--ease-out); }
+.book3d-slot:has(.book3d[aria-expanded='true']) { margin-left: 10rem; }
+
+.flying-cover { position: fixed; z-index: 95; pointer-events: none; will-change: transform; }
+
+/* --- Timbro --- */
+.loan-stamp {
+  position: absolute;
+  z-index: 3;
+  left: 8%;
+  right: 8%;
+  top: 56%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.28rem 0.3rem;
+  border: 2px solid #B4232F;
+  outline: 1px solid #B4232F;
+  outline-offset: -5px;
+  border-radius: 5px;
+  background: #FFF9EC;
+  color: #B4232F;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 5px 12px -3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.loan-stamp strong { font-family: 'Poppins', sans-serif; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.01em; }
+.loan-stamp-card { left: 50%; right: auto; width: 92px; margin-left: -46px; z-index: 15; }
+
+/* --- Roulette "Consigliami" --- */
+.roulette {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  color: #fff;
+  text-align: center;
+  background: radial-gradient(75% 55% at 50% 50%, #4C1D95, #160B36 78%);
+}
+.roulette-window { width: 100%; overflow: hidden; padding-block: 2.25rem 1rem; }
+.roulette-strip { display: flex; gap: 20px; padding-left: calc(50% - 56px); will-change: transform; }
+.roulette-item { flex: none; width: 112px; }
+.roulette-window .shelf-plank { width: min(86%, 620px); margin: 0 auto; }
+
+/* --- Login: i libri cadono sullo scaffale uno alla volta --- */
+.auth-shelf-book { rotate: var(--lean, 0deg); animation: shelfDrop 620ms calc(220ms + var(--i, 0) * 75ms) backwards; }
+@keyframes shelfDrop {
+  0% { translate: 0 -130px; rotate: 9deg; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  55% { translate: 0 0; rotate: -3deg; animation-timing-function: ease-out; }
+  74% { translate: 0 -7px; rotate: 2deg; animation-timing-function: ease-in; }
+  100% { translate: 0 0; rotate: var(--lean, 0deg); }
+}
+/* Etichetta a sinistra, dorsi a destra: mai uno sopra l'altro */
+.auth-shelf-book:nth-child(-n + 3) { display: none; }
+.auth-shelf-books { padding-left: 0; }
+
+/* L'icona della dock salta quando la sezione diventa attiva */
+.mobile-floating-dock button[aria-current='page'] svg { animation: dockHop 440ms var(--ease-out); }
+@keyframes dockHop {
+  35% { transform: translateY(-6px) rotate(-7deg) scale(1.1); }
+  70% { transform: translateY(1px) rotate(3deg); }
+}
+
+@media (min-width: 768px) {
+  .demo-badge, #root > div[role='status'] { left: auto !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-shelf-book, .mobile-floating-dock button[aria-current='page'] svg { animation: none; }
+  .book3d-slot { transition: none; }
+}
+
+/* ===== GIRO 7: telefono prima di tutto ===== */
+
+/* Area di tocco da 44px attorno a pulsanti che restano piccoli da vedere */
+.tap-area { position: relative; }
+.tap-area::before { content: ''; position: absolute; inset: -0.55rem -0.2rem; }
+
+.dock-badge { font-size: 0.6875rem; }
+
+@media (max-width: 767px) {
+  /* Sotto i 16px l'iPhone ingrandisce la pagina a ogni campo toccato */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select { font-size: 1rem; }
+  .field-input:not(textarea) { min-height: 3rem; }
+
+  /* Finestre dal basso: ogni pulsante si prende col pollice */
+  [role='dialog'] button:not(.tap-area, .book3d, .book-peek) { min-height: 2.75rem; }
+  [role='dialog'] button[aria-label^='Chiudi'] { min-width: 2.75rem; }
+
+  /* Header che si ritira scorrendo in giu': 56px in piu' per i libri.
+     La fascia della tacca resta coperta. */
+  .app-header, .sticky-search { transition: transform 260ms var(--ease-out); }
+  html[data-compact] .app-header,
+  html[data-compact] .sticky-search { transform: translateY(calc(var(--header-h) * -1)); }
+  html[data-compact] .demo-badge { visibility: hidden; }
+}
+
+/* --- Sfogliare i libri dalla scheda --- */
+.book-browse { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.book-browse img { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.book-peek {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: 84px;
+  transition: opacity 200ms ease;
+  animation: peekIn 420ms 160ms var(--ease-out) backwards;
+}
+.book-peek-prev { left: -30px; --from: -50px; transform: translateY(-50%) rotate(-7deg); }
+.book-peek-next { right: -30px; --from: 50px; transform: translateY(-50%) rotate(7deg); }
+.book-peek .book-cover { box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.5); }
+.book-browse:has(.book3d[aria-expanded='true']) .book-peek { opacity: 0; pointer-events: none; }
+@keyframes peekIn { from { translate: var(--from) 0; opacity: 0; } }
+
+/* --- Scanner del codice a barre --- */
+.scanner {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: #0B0718;
+  color: #fff;
+}
+.scanner-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner-bar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.875rem 0;
+}
+.scanner-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 7, 24, 0.62);
+  color: #fff;
+}
+.scanner-frame {
+  position: relative;
+  width: min(82vw, 22rem);
+  aspect-ratio: 1.75;
+  border-radius: 18px;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 200vmax rgba(11, 7, 24, 0.5);
+  overflow: hidden;
+  transition: border-color 160ms ease, transform 260ms var(--ease-out);
+}
+.scanner-frame.is-found { border-color: #34D399; transform: scale(0.94); }
+.scanner-line {
+  position: absolute;
+  inset: 0 8% auto;
+  height: 3px;
+  border-radius: 2px;
+  background: #FBBF24;
+  box-shadow: 0 0 14px #FBBF24;
+  animation: scanSweep 1.7s ease-in-out infinite alternate;
+}
+@keyframes scanSweep { from { transform: translateY(12px); } to { transform: translateY(calc(min(82vw, 22rem) / 1.75 - 24px)); } }
+.scanner-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 30rem;
+  padding: 1.1rem 1rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 24px 24px 0 0;
+  background: var(--bg-card-solid);
+  color: var(--ink-primary);
+}
+
+.photo-pick:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Login stretto: quattro dorsi, lontani da etichetta e tasto del tema */
+@media (max-width: 480px) {
+  .auth-shelf-book:nth-child(-n + 4) { display: none; }
+  .auth-shelf-books { margin-right: 3.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header, .sticky-search, .scanner-frame { transition: none; }
+  .book-peek, .scanner-line { animation: none; }
 }

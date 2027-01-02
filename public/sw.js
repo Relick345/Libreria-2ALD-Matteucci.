@@ -1,4 +1,4 @@
-const CACHE_NAME = 'libreria-2ald-v17';
+const CACHE_NAME = 'libreria-2ald-v19';
 // Tetto per gli asset hashati (/assets/*): oltre, via i piu' vecchi,
 // cosi' i deploy successivi non accumulano chunk morti all'infinito.
 const MAX_ASSET_ENTRIES = 80;
@@ -22,9 +22,20 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ).then(() => self.clients.claim()).then(dropPushSubscription)
   );
 });
+
+// Le notifiche push non esistono piu': chi le aveva attivate con una
+// versione precedente viene disiscritto qui, senza dover fare nulla.
+async function dropPushSubscription() {
+  try {
+    const subscription = await self.registration.pushManager?.getSubscription();
+    await subscription?.unsubscribe();
+  } catch {
+    // push non supportate o gia' revocate
+  }
+}
 
 async function trimAssetCache(cache) {
   const keys = await cache.keys();
@@ -48,21 +59,14 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((res) => {
           if (res.ok) {
-            // Copia sotto la URL richiesta E sotto ./index.html: offline
-            // il fallback trova la shell anche se la navigazione era
-            // verso './' o una URL con query (?tab=...).
-            const copyForRequest = res.clone();
-            const copyForIndex = res.clone();
-            caches.open(CACHE_NAME).then((cache) =>
-              Promise.all([
-                cache.put(request, copyForRequest),
-                cache.put('./index.html', copyForIndex),
-              ])
-            );
+            // Una sola shell in cache: ?tab= e ?book= servono lo stesso
+            // index.html, copiarlo per ogni URL la farebbe solo crescere.
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
           }
           return res;
         })
-        .catch(async () => (await caches.match('./')) || caches.match('./index.html'))
+        .catch(async () => (await caches.match('./index.html')) || caches.match('./'))
     );
     return;
   }
@@ -99,72 +103,5 @@ self.addEventListener('fetch', (event) => {
         .catch(() => cached);
       return cached || networkFetch;
     })
-  );
-});
-
-// --- Notifiche push (Web Push standard / VAPID) ---
-// Un solo service worker per scope: cache offline + push. Il server
-// mittente gratuito e' il Cloudflare Worker in worker/; payload JSON
-// { title, body, tab, bookId, tag } (accettiamo anche il vecchio
-// formato { notification, data } per robustezza).
-self.addEventListener('push', (event) => {
-  let payload = {};
-  try {
-    payload = event.data ? event.data.json() : {};
-  } catch {
-    payload = {};
-  }
-  const notification = payload.notification || {};
-  const data = payload.data || payload || {};
-  // Mostra SEMPRE una notifica visibile, anche per payload data-only o
-  // malformati: su iOS una push senza notifica visibile puo' far
-  // revocare il permesso all'app.
-  const title = notification.title || data.title || 'Libreria 2ALD';
-  const body = notification.body || data.body || 'Hai un nuovo avviso dalla libreria.';
-  const icon =
-    notification.icon ||
-    data.icon ||
-    new URL('./icons/icon-192.png', self.registration.scope).href;
-  const badge = new URL('./icons/icon-192.png', self.registration.scope).href;
-
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon,
-      badge,
-      tag: data.tag || (data.bookId ? `libro-${data.bookId}` : undefined),
-      data: {
-        tab: data.tab || 'catalogo',
-        bookId: data.bookId || '',
-      },
-    })
-  );
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const { tab, bookId } = event.notification.data || {};
-  // URL costruito dallo scope del SW: funziona anche nella sottocartella
-  // di GitHub Pages, nessun dominio hardcoded.
-  const target = new URL('./', self.registration.scope);
-  if (tab) target.searchParams.set('tab', tab);
-  if (bookId) target.searchParams.set('book', bookId);
-
-  event.waitUntil(
-    (async () => {
-      const clients = await self.clients.matchAll({
-        type: 'window',
-        includeUncontrolled: true,
-      });
-      const existing = clients.find((client) =>
-        client.url.startsWith(self.registration.scope)
-      );
-      if (existing) {
-        await existing.focus();
-        existing.postMessage({ type: 'LIBRERIA_NAVIGATE', tab, bookId });
-        return;
-      }
-      await self.clients.openWindow(target.href);
-    })()
   );
 });

@@ -9,11 +9,11 @@ export function Avatar({ src, name = 'Utente', size = 'md', className = '' }) {
   }, [src]);
 
   const sizeMap = {
-    '2xs': 'w-4 h-4 text-[8px]',
-    xs: 'w-6 h-6 text-[10px]',
-    sm: 'w-7 h-7 text-[11px]',
+    '2xs': 'w-4 h-4 text-micro',
+    xs: 'w-6 h-6 text-micro',
+    sm: 'w-7 h-7 text-caption',
     md: 'w-9 h-9 text-xs',
-    header: 'w-[34px] h-[34px] text-[11px]',
+    header: 'w-[34px] h-[34px] text-caption',
     lg: 'w-12 h-12 text-sm',
     xl: 'w-24 h-24 text-2xl',
   };

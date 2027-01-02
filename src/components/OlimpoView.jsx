@@ -230,7 +230,7 @@ export function OlimpoView({ onOpenRadar }) {
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white truncate">{u.nome}</p>
-                    <p className="text-[10px] uppercase text-[#9AA2AE]">{u.ruolo}</p>
+                    <p className="text-micro uppercase text-[#9AA2AE]">{u.ruolo}</p>
                   </div>
                 </label>
               ))
@@ -255,7 +255,7 @@ export function OlimpoView({ onOpenRadar }) {
                 const targets = getTargets();
                 invocaPotere(id, targets).catch((e) => toast.error(e.message || 'Errore'));
               }}
-              className="p-3 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 flex flex-col items-center gap-1.5 text-[11px] font-semibold text-[#E5E7EB] btn-press"
+              className="p-3 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 flex flex-col items-center gap-1.5 text-caption font-semibold text-[#E5E7EB] btn-press"
             >
               <Icon size={18} strokeWidth={1.75} className="text-[#D9A441]" />
               <span>{label}</span>

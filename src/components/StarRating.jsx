@@ -6,7 +6,7 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
   const numeric = Number(rating) || 0;
   const rounded = Math.round(numeric);
   const iconSize = size === 'lg' ? 18 : size === 'md' ? 15 : size === 'xs' ? 11 : 13;
-  const textCls = size === 'xs' ? 'text-[11px]' : 'text-xs';
+  const textCls = size === 'xs' ? 'text-caption' : 'text-xs';
 
   if (numeric <= 0) {
     return (

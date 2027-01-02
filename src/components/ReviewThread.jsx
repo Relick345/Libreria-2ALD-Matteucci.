@@ -42,12 +42,12 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                     <Avatar src={author.avatar} name={author.nome} size="xs" />
                     <span className="text-xs font-bold text-[var(--ink-primary)] truncate">{author.nome}</span>
                     {author.badge && (
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-[9px] font-bold uppercase shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase shrink-0">
                         {author.badge}
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-[var(--ink-muted)] shrink-0">{formatShortDate(c.data)}</span>
+                  <span className="text-caption text-[var(--ink-muted)] shrink-0">{formatShortDate(c.data)}</span>
                 </div>
 
                 {c.testo && (
@@ -86,7 +86,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                   <button
                     type="button"
                     onClick={() => vota(c.id, 'up', 'commenti').catch(() => toast.error('Errore voto'))}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold tabular-nums btn-press ${
+                    className={`tap-area inline-flex items-center gap-1 px-2 py-1 rounded-lg text-caption font-semibold tabular-nums btn-press ${
                       isUp
                         ? 'bg-[var(--ok)] text-white'
                         : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)]'
@@ -98,7 +98,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                   <button
                     type="button"
                     onClick={() => vota(c.id, 'down', 'commenti').catch(() => toast.error('Errore voto'))}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold tabular-nums btn-press ${
+                    className={`tap-area inline-flex items-center gap-1 px-2 py-1 rounded-lg text-caption font-semibold tabular-nums btn-press ${
                       isDown
                         ? 'bg-[var(--danger)] text-white'
                         : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)]'
@@ -116,7 +116,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                         replyToName: author.nome,
                       })
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
+                    className="tap-area inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-caption font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
                   >
                     Rispondi
                   </button>
@@ -133,7 +133,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                           eliminaCommento(c.id).catch(() => toast.error('Errore eliminazione'));
                         }
                       }}
-                      className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-soft)] btn-press"
+                      className="tap-area ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg text-caption font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-soft)] btn-press"
                     >
                       <Trash2 size={12} strokeWidth={1.75} />
                       Elimina
@@ -214,7 +214,7 @@ export function ReviewList({ bookReviews, onReply }) {
                       {author.nome}
                     </span>
                     {author.badge && (
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-[10px] font-bold uppercase shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro font-bold uppercase shrink-0">
                         {author.badge}
                       </span>
                     )}
@@ -261,7 +261,7 @@ export function ReviewList({ bookReviews, onReply }) {
               <button
                 type="button"
                 onClick={() => vota(r.id, 'up', 'recensioni').catch(() => toast.error('Errore voto'))}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
+                className={`tap-area inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
                   isUp ? 'bg-[var(--ok)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                 }`}
               >
@@ -271,7 +271,7 @@ export function ReviewList({ bookReviews, onReply }) {
               <button
                 type="button"
                 onClick={() => vota(r.id, 'down', 'recensioni').catch(() => toast.error('Errore voto'))}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
+                className={`tap-area inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums btn-press ${
                   isDown ? 'bg-[var(--danger)] text-white' : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                 }`}
               >
@@ -288,7 +288,7 @@ export function ReviewList({ bookReviews, onReply }) {
                     replyToName: author.nome,
                   })
                 }
-                className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
+                className="tap-area ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--brand-soft-text)] bg-[var(--brand-soft)] btn-press"
               >
                 <MessageSquare size={13} strokeWidth={1.75} />
                 Rispondi
@@ -307,7 +307,7 @@ export function ReviewList({ bookReviews, onReply }) {
                       eliminaRecensione(r.id, r.libroId).catch(() => toast.error('Errore eliminazione'));
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] btn-press"
+                  className="tap-area inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-soft)] btn-press"
                 >
                   <Trash2 size={13} strokeWidth={1.75} />
                   Elimina

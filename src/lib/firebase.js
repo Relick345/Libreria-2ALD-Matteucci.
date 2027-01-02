@@ -54,8 +54,15 @@ export { app };
 export const auth = getAuth(app);
 auth.languageCode = 'it';
 
-// Mantieni la sessione ricordata tra chiusure del browser e riavvii PWA
-setPersistence(auth, browserLocalPersistence).catch(() => {});
+// Rispetta "Ricordami su questo dispositivo": senza la spunta la
+// sessione finisce alla chiusura del browser, anche dopo un ricaricamento.
+let rememberSession = true;
+try {
+  rememberSession = localStorage.getItem('libreria_remember_me') !== 'false';
+} catch {
+  // storage non disponibile: resta la scelta predefinita
+}
+setPersistence(auth, rememberSession ? browserLocalPersistence : browserSessionPersistence).catch(() => {});
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

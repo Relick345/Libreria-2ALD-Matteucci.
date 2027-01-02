@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ImagePlus, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PhotoPicker } from '../PhotoPicker';
 import { useLibrary } from '../../hooks/useLibrary';
 import { GifPicker } from '../GifPicker';
 
@@ -128,34 +129,7 @@ export function ReplyModal({ target, onClose }) {
             {attachmentTab === 'gif' ? (
               <GifPicker selectedGif={selectedGif} onSelect={setSelectedGif} />
             ) : (
-              <div className="space-y-2.5 rounded-xl bg-[var(--bg-card-solid)] p-3 border border-[var(--border-subtle)]">
-                <label
-                  htmlFor="reply-photo"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)]"
-                >
-                  <ImagePlus size={14} strokeWidth={1.75} />
-                  Carica una foto dal dispositivo
-                </label>
-                <input
-                  id="reply-photo"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-[var(--ink-secondary)]"
-                />
-                {file && (
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="text-xs font-medium text-[var(--ink-primary)] truncate">{file.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setFile(null)}
-                      className="text-xs font-semibold text-[var(--danger-text)] hover:underline shrink-0"
-                    >
-                      Rimuovi
-                    </button>
-                  </div>
-                )}
-              </div>
+              <PhotoPicker file={file} onPick={setFile} />
             )}
           </div>
 

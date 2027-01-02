@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
@@ -10,16 +10,17 @@ import {
   Check,
   BookX,
   Star,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   LayoutGrid,
   List,
   Shuffle,
   UserRound,
   ArrowRight,
-  Bell,
-  BellRing,
+  ChevronLeft,
+  ChevronRight,
+  BookCheck,
+  ListPlus,
+  ListChecks,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,6 +37,9 @@ import {
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
+import { BookRoulette } from './BookRoulette';
+import { LoanStamp } from './Book3D';
+import { coverNear, flyToBackpack } from '../lib/coverFlight';
 
 function loadCatalogViewMode() {
   try {
@@ -123,6 +127,7 @@ function WishlistHeart({ saved, onToggle, className = '', iconSize = 13 }) {
       onClick={(e) => {
         e.stopPropagation();
         if (!saved && !reduce) setBurst((b) => b + 1);
+        if (!saved) flyToBackpack(coverNear(e.currentTarget));
         onToggle();
       }}
       className={className}
@@ -351,17 +356,17 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
       </div>
       <div className="relative px-4 sm:px-6 flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-300">Lo scaffale della classe</p>
+          <p className="text-micro sm:text-caption font-extrabold uppercase tracking-[0.18em] text-amber-300">Lo scaffale della classe</p>
           <h2 className="font-display text-base sm:text-2xl font-bold leading-tight truncate">I più amati in 2ALD</h2>
         </div>
-        <span aria-hidden="true" className="text-[11px] font-bold text-white/70 tabular-nums shrink-0">{activePos + 1} / {n}</span>
+        <span aria-hidden="true" className="text-caption font-bold text-white/70 tabular-nums shrink-0">{activePos + 1} / {n}</span>
       </div>
       <div
         ref={trackRef}
         onScroll={onScroll}
         onPointerDown={cancelProgrammatic}
         onWheel={cancelProgrammatic}
-        className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] py-1.5 sm:py-2"
+        className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] pt-3 pb-1.5 sm:pt-[18px] sm:pb-2"
       >
         {rendered.map((b, i) => {
           const dist = i - activeIdx;
@@ -414,7 +419,7 @@ function ShelfHero({ books, statsMap, onSelectBook }) {
             onClick={() => goToPos(i)}
             aria-label={`Vai a ${b.titolo}`}
             aria-current={i === activePos || undefined}
-            className="h-9 sm:h-11 flex-1 max-w-11 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300"
+            className="h-11 flex-1 max-w-11 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300"
           >
             <span
               aria-hidden="true"
@@ -460,6 +465,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   const carouselRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [roulette, setRoulette] = useState(null); // { pool, pick }
+  // Libri richiesti in questa visita: solo su questi il timbro "cade".
+  const [stampedIds, setStampedIds] = useState(() => new Set());
 
   const handleSetViewMode = (next) => {
     setViewMode(next);
@@ -558,7 +566,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   }, [books, statsMap, userData.libri_letti]);
 
   // Libri tornati disponibili per cui sei il PRIMO in coda: avviso in
-  // cima al catalogo solo a chi tocca, coerente con la push di restituzione.
+  // cima al catalogo solo a chi tocca, lo stesso ordine della coda.
   const waitlistReturned = useMemo(() => {
     if (!user?.uid || !Array.isArray(waitlist)) return [];
     const myIds = new Set(
@@ -624,8 +632,11 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     const pool = unreadAvailable.length > 0 ? unreadAvailable : anyAvailable.length > 0 ? anyAvailable : books;
     if (pool.length === 0) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    toast.success(`Consiglio per te: "${pick.titolo}"`);
-    onSelectBook(pick.id);
+    if (pool.length < 2 || prefersReducedMotion()) {
+      onSelectBook(pick.id);
+      return;
+    }
+    setRoulette({ pool, pick });
   };
 
   const filteredBooks = useMemo(() => {
@@ -675,6 +686,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
       return (a.titolo || '').localeCompare(b.titolo || '', 'it');
     });
   }, [books, ownersMap, publisherFilter, genreFilter, searchQuery, filterStato, sortBy, now, wishlist, statsMap, user?.uid]);
+  // La scheda si sfoglia nello stesso ordine della griglia.
+  const browseIds = useMemo(() => filteredBooks.map((b) => b.id), [filteredBooks]);
 
   if (books.length === 0) {
     if (dataError) {
@@ -748,7 +761,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         <h1 className="font-display text-lg sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)] truncate">
           {timeGreeting}, {firstName}
         </h1>
-        <p className="shrink-0 text-[11px] sm:text-sm text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">
+        <p className="shrink-0 text-caption sm:text-sm text-[var(--ink-secondary)] tabular-nums whitespace-nowrap">
           <strong className="font-bold text-[var(--ok-text)]">{counts.available}</strong>{' '}
           {plural(counts.available, 'libero', 'liberi')}
           <span aria-hidden="true" className="text-[var(--ink-muted)]"> · </span>
@@ -801,7 +814,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           aria-label={`Apri ${waitlistReturned[0].titolo}, tornato disponibile`}
           className="w-full min-h-[44px] rounded-2xl px-3.5 py-2 bg-[var(--ok-soft)] text-[var(--ok-text)] flex items-center gap-2 text-left btn-press"
         >
-          <BellRing size={16} strokeWidth={2.1} className="shrink-0" aria-hidden="true" />
+          <BookCheck size={16} strokeWidth={2.1} className="shrink-0" aria-hidden="true" />
           <span className="flex-1 min-w-0 truncate text-xs sm:text-sm font-bold">
             {waitlistReturned.length === 1
               ? `«${waitlistReturned[0].titolo}» è tornato disponibile e sei il primo in coda: richiedilo ora!`
@@ -828,7 +841,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               aria-label="Cerca nel catalogo"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca libri o autori"
+              placeholder="Titolo o autore"
               className="w-full min-h-[44px] rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-9 sm:pl-10 pr-12 py-2 sm:py-2.5 text-sm sm:text-base font-medium focus:outline-2 focus:outline-[var(--brand)]"
             />
             {searchQuery ? (
@@ -841,7 +854,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 <X size={15} strokeWidth={1.75} />
               </button>
             ) : (
-              <kbd aria-hidden="true" className="hidden lg:inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[11px] font-bold pointer-events-none">
+              <kbd aria-hidden="true" className="hidden lg:inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-caption font-bold pointer-events-none">
                 /
               </kbd>
             )}
@@ -904,7 +917,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   type="button"
                   onClick={() => setFilterStato(chip.id)}
                   aria-pressed={active}
-                  className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full text-[12px] sm:text-sm font-semibold shrink-0 whitespace-nowrap transition-colors btn-press ${
+                  className={`relative z-10 inline-flex items-center gap-1 sm:gap-1.5 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full text-caption sm:text-sm font-semibold shrink-0 whitespace-nowrap transition-colors btn-press ${
                     active
                       ? 'text-white'
                       : chip.danger
@@ -927,7 +940,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   {chip.danger && <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />}
                   <span>{chip.label}</span>
                   <span
-                    className={`tabular-nums text-[10.5px] sm:text-xs font-bold ${
+                    className={`tabular-nums text-micro sm:text-xs font-bold ${
                       active ? 'text-white/85' : 'text-[var(--ink-muted)]'
                     }`}
                   >
@@ -951,7 +964,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       aria-pressed={active}
                       aria-label={`Filtra per genere ${name}, ${count} ${plural(count, 'libro', 'libri')}`}
                       style={active ? { backgroundColor: color } : undefined}
-                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full text-[12px] sm:text-sm font-semibold shrink-0 whitespace-nowrap transition-colors btn-press ${
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full text-caption sm:text-sm font-semibold shrink-0 whitespace-nowrap transition-colors btn-press ${
                         active
                           ? 'text-white'
                           : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]'
@@ -963,7 +976,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                         className="w-2 h-2 rounded-full shrink-0"
                       />
                       <span>{name}</span>
-                      <span className={`tabular-nums text-[10.5px] sm:text-xs font-bold ${active ? 'text-white/85' : 'text-[var(--ink-muted)]'}`}>
+                      <span className={`tabular-nums text-micro sm:text-xs font-bold ${active ? 'text-white/85' : 'text-[var(--ink-muted)]'}`}>
                         {count}
                       </span>
                     </button>
@@ -1047,13 +1060,13 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         >
           <span className="block w-12 sm:w-14 shrink-0"><BookCover src={libroDelGiorno.copertina} title={libroDelGiorno.titolo} author={libroDelGiorno.autore} genre={bookGenre(libroDelGiorno)} compact className="w-full aspect-[2/3] rounded-md" /></span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--brand-soft-text)]">
+            <span className="block text-micro font-extrabold uppercase tracking-[0.14em] text-[var(--brand-soft-text)]">
               Libro del giorno
             </span>
             <span title={libroDelGiorno.titolo} className="block font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] leading-snug truncate">
               {libroDelGiorno.titolo}
             </span>
-            <span className="block text-[11px] sm:text-xs text-[var(--ink-muted)] truncate">
+            <span className="block text-caption sm:text-xs text-[var(--ink-muted)] truncate">
               {libroDelGiorno.autore}
               {bookGenre(libroDelGiorno) ? ` · ${bookGenre(libroDelGiorno)}` : ''}
               {(statsMap.get(libroDelGiorno.id)?.count || 0) > 0
@@ -1099,7 +1112,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                     <span title={b.titolo} className="block font-display text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 min-h-[2.75em]">
                       {b.titolo}
                     </span>
-                    <span className="mt-1 flex items-center gap-1.5 min-w-0 text-[10.5px] sm:text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    <span className="mt-1 flex items-center gap-1.5 min-w-0 text-micro sm:text-caption font-semibold text-[var(--ink-secondary)]">
                       <span className="inline-flex items-center gap-0.5 shrink-0 tabular-nums">
                         <Star size={11} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" aria-hidden="true" />
                         {fmtVote(stats.average)}
@@ -1113,7 +1126,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                         <span className="truncate">{b.autore}</span>
                       )}
                     </span>
-                    <span className="block text-[10px] sm:text-[10.5px] text-[var(--ink-muted)] mt-0.5 truncate">
+                    <span className="block text-micro sm:text-micro text-[var(--ink-muted)] mt-0.5 truncate">
                       {stats.count} {plural(stats.count, 'recensione', 'recensioni')} dalla classe
                     </span>
                   </span>
@@ -1139,7 +1152,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 <Star size={15} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" />
                 <span>I più votati dalle recensioni</span>
               </h2>
-              <p className="text-[11px] sm:text-xs text-[var(--ink-muted)]">
+              <p className="text-caption sm:text-xs text-[var(--ink-muted)]">
                 Ordine automatico in base ai voti e alle recensioni della classe
               </p>
             </div>
@@ -1191,7 +1204,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       coverClassName="w-12 sm:w-16 aspect-[2/3] rounded-md sm:rounded-lg"
                     />
                     <div className="min-w-0 flex-1 py-0.5">
-                      <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold mb-1 tabular-nums">
+                      <div className="flex items-center gap-1.5 text-micro sm:text-caption font-bold mb-1 tabular-nums">
                         {rankIdx < 3 && (
                           <span className="text-[var(--brand-soft-text)]">#{rankIdx + 1}</span>
                         )}
@@ -1212,7 +1225,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       </h3>
                       <p
                         title={b.autore}
-                        className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5"
+                        className="text-caption sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5"
                       >
                         {b.autore}
                       </p>
@@ -1220,7 +1233,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                         <StarDisplay rating={stats.average} count={stats.count} size="xs" />
                       </div>
                       {owner && (
-                        <div className="mt-1.5 flex items-center gap-1.5 text-[10.5px] sm:text-[11px] text-[var(--ink-muted)] min-w-0">
+                        <div className="mt-1.5 flex items-center gap-1.5 text-micro sm:text-caption text-[var(--ink-muted)] min-w-0">
                           <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
                           <span className="truncate">
                             di <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
@@ -1306,7 +1319,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
             return (
               <article
                 key={b.id}
-                onClick={() => onSelectBook(b.id)}
+                onClick={() => onSelectBook(b.id, browseIds)}
                 className={`surface-card-interactive p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
                 }`}
@@ -1321,7 +1334,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:text-xs font-bold mb-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro sm:text-xs font-bold mb-0.5">
                     {b.stato === 'disponibile' ? (
                       <span className="text-[var(--ok-text)] inline-flex items-center gap-1">
                         <Check size={11} strokeWidth={2.5} />
@@ -1347,7 +1360,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                     {b.titolo}
                   </h2>
 
-                  <p className="text-[11px] sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">
+                  <p className="text-caption sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5">
                     {b.autore}
                     {bookGenre(b) ? ` · ${bookGenre(b)}` : ''}
                     {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
@@ -1360,7 +1373,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                         type="button"
                         onClick={(e) => handleSelectPublisher(e, owner)}
                         title={`Mostra i libri pubblicati da ${owner.nome}`}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] -my-2 text-[11px] sm:text-xs text-[var(--ink-muted)] hover:text-[var(--brand-soft-text)] transition-colors min-w-0"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] -my-2 text-caption sm:text-xs text-[var(--ink-muted)] hover:text-[var(--brand-soft-text)] transition-colors min-w-0"
                       >
                         <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
                         <span className="truncate">
@@ -1438,7 +1451,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={reduceMotion ? { duration: 0 } : { duration: 0.3, delay: enterDelay, ease: [0.23, 1, 0.32, 1] }}
-                onClick={() => onSelectBook(b.id)}
+                onClick={() => onSelectBook(b.id, browseIds)}
                 className={`surface-card-interactive flex flex-col overflow-hidden cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
                 }`}
@@ -1471,25 +1484,27 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                     className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-20"
                   >
                     {b.stato === 'disponibile' ? (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-[9.5px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
-                        <span aria-hidden="true" className="status-dot-live" />
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-micro sm:text-caption font-bold shadow-xs backdrop-blur-xs">
                         <Check size={9} strokeWidth={2.5} />
                         <span className="hidden sm:inline">Disponibile</span>
                         <span className="sm:hidden">Libero</span>
                       </span>
                     ) : scaduto ? (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#DC2626] text-white text-[9.5px] sm:text-[11px] font-bold shadow-xs">
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#DC2626] text-white text-micro sm:text-caption font-bold shadow-xs">
                         <AlertTriangle size={9} strokeWidth={2.3} />
                         Scaduto
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-[9.5px] sm:text-[11px] font-bold shadow-xs backdrop-blur-xs">
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro sm:text-caption font-bold shadow-xs backdrop-blur-xs">
                         <Clock size={9} strokeWidth={2.1} />
                         <span className="hidden sm:inline">In prestito</span>
                         <span className="sm:hidden">Prestato</span>
                       </span>
                     )}
                   </motion.div>
+                  {giaRichiesto && (
+                    <LoanStamp fresh={stampedIds.has(b.id)} className="loan-stamp-card" />
+                  )}
                 </BookAuraStage>
 
                 <div className="p-2.5 sm:p-5 pt-1.5 sm:pt-3 flex flex-col flex-1">
@@ -1501,14 +1516,14 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   </h2>
                   <p
                     title={b.autore}
-                    className="mt-0.5 sm:mt-1 text-[10.5px] sm:text-xs font-medium text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2"
+                    className="mt-0.5 sm:mt-1 text-micro sm:text-xs font-medium text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2"
                   >
                     {b.autore}
                     {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
                   </p>
 
                   {bookGenre(b) && (
-                    <span className="mt-1.5 inline-flex items-center gap-1 self-start max-w-full px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] sm:text-[10.5px] font-bold text-[var(--ink-secondary)]">
+                    <span className="mt-1.5 inline-flex items-center gap-1 self-start max-w-full px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-micro sm:text-micro font-bold text-[var(--ink-secondary)]">
                       <span aria-hidden="true" style={{ backgroundColor: genreColor(bookGenre(b)) }} className="w-1.5 h-1.5 rounded-full shrink-0" />
                       <span className="truncate">{bookGenre(b)}</span>
                     </span>
@@ -1523,7 +1538,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       className="mt-1.5 sm:mt-2 inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 text-left max-w-full group/pub hover:text-[var(--brand-soft-text)] transition-colors"
                     >
                       <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
-                      <span className="text-[10.5px] sm:text-[11.5px] text-[var(--ink-muted)] truncate">
+                      <span className="text-micro sm:text-caption text-[var(--ink-muted)] truncate">
                         <span className="hidden sm:inline">Pubblicato da </span>
                         <span className="sm:hidden">di </span>
                         <strong className="font-semibold text-[var(--ink-secondary)] group-hover/pub:text-[var(--brand-soft-text)]">
@@ -1553,7 +1568,11 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                           e.stopPropagation();
                           setRequestingId(b.id);
                           try {
+                            const cover = coverNear(e.currentTarget);
                             await richiediPrestito(b.id);
+                            setStampedIds((prev) => new Set(prev).add(b.id));
+                            // Prima il timbro, poi il libro va nello zaino.
+                            setTimeout(() => flyToBackpack(cover), 620);
                           } catch (err) {
                             toast.error(err.message || "Errore durante l'invio della richiesta.");
                           } finally {
@@ -1580,7 +1599,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                     ) : (
                       <>
                       <div
-                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row md:flex-wrap sm:items-center justify-between gap-0.5 sm:gap-2 text-[10.5px] sm:text-xs ${
+                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row md:flex-wrap sm:items-center justify-between gap-0.5 sm:gap-2 text-micro sm:text-xs ${
                           scaduto
                             ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
                             : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
@@ -1601,14 +1620,14 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                             e.stopPropagation();
                             toggleWaitlist(b.id);
                           }}
-                          className={`mt-2 w-full min-h-[44px] py-2 sm:py-2 px-2.5 rounded-xl sm:rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
+                          className={`mt-2 w-full min-h-[44px] py-2 sm:py-2 px-2.5 rounded-xl sm:rounded-xl text-caption sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
                             inWaitlist(b.id)
                               ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
                               : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
                           }`}
                         >
-                          {inWaitlist(b.id) ? <BellRing size={13} strokeWidth={2.1} /> : <Bell size={13} strokeWidth={2.1} />}
-                          {inWaitlist(b.id) ? 'Sei in coda' : 'Avvisami quando torna'}
+                          {inWaitlist(b.id) ? <ListChecks size={13} strokeWidth={2.1} /> : <ListPlus size={13} strokeWidth={2.1} />}
+                          {inWaitlist(b.id) ? 'Sei in coda' : 'Mettiti in coda'}
                         </motion.button>
                       )}
                       </>
@@ -1620,6 +1639,20 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           })}
         </div>
       )}
+      <AnimatePresence>
+        {roulette && (
+          <BookRoulette
+            key={roulette.pick.id}
+            pool={roulette.pool}
+            pick={roulette.pick}
+            onCancel={() => setRoulette(null)}
+            onDone={() => {
+              onSelectBook(roulette.pick.id);
+              setRoulette(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

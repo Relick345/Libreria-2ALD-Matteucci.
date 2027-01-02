@@ -103,7 +103,7 @@ export function GifPicker({ selectedGif, onSelect }) {
             />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[var(--ink-primary)] truncate">GIF selezionata</p>
-              <p className="text-[10px] text-[var(--ink-muted)] truncate">Pronta da allegare</p>
+              <p className="text-micro text-[var(--ink-muted)] truncate">Pronta da allegare</p>
             </div>
           </div>
           <button
@@ -127,7 +127,7 @@ export function GifPicker({ selectedGif, onSelect }) {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cerca GIF (es. applausi, risate, shock, libri, gatti)..."
+          placeholder="Cerca una GIF"
           className="w-full rounded-xl field-input pl-9 pr-8 py-2 text-sm"
         />
         {query && (
@@ -135,7 +135,7 @@ export function GifPicker({ selectedGif, onSelect }) {
             type="button"
             onClick={() => setQuery('')}
             aria-label="Cancella ricerca GIF"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           >
             <X size={13} />
           </button>
@@ -151,7 +151,7 @@ export function GifPicker({ selectedGif, onSelect }) {
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors btn-press shrink-0 ${
+              className={`px-2.5 py-1 rounded-full text-caption font-semibold whitespace-nowrap transition-colors btn-press shrink-0 ${
                 active
                   ? 'bg-[var(--brand)] text-white shadow-xs'
                   : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -183,7 +183,7 @@ export function GifPicker({ selectedGif, onSelect }) {
                 setQuery('');
                 setCategory('tutte');
               }}
-              className="text-[11px] font-bold text-[var(--brand-soft-text)] hover:underline"
+              className="text-caption font-bold text-[var(--brand-soft-text)] hover:underline"
             >
               Mostra tutte le GIF
             </button>

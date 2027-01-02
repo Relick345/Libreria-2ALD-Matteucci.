@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PhotoPicker } from '../PhotoPicker';
 import { useLibrary } from '../../hooks/useLibrary';
 import { fetchItalianSynopsis } from '../../lib/utils';
 
@@ -179,7 +180,7 @@ export function EditBookModal({ bookId, onClose }) {
                 type="button"
                 disabled={fetchingTrama}
                 onClick={handleAutoTrama}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-[11px] font-bold btn-press disabled:opacity-60"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-caption font-bold btn-press disabled:opacity-60"
               >
                 <Sparkles size={12} />
                 {fetchingTrama ? 'Ricerca...' : 'Compila automaticamente'}
@@ -196,12 +197,7 @@ export function EditBookModal({ bookId, onClose }) {
 
           <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3">
             <p className="text-xs font-semibold text-[var(--ink-secondary)]">Aggiorna copertina (opzionale)</p>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-[var(--ink-secondary)]"
-            />
+            <PhotoPicker file={file} onPick={setFile} />
             <input
               type="url"
               value={urlCopertina}
