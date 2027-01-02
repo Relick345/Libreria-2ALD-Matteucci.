@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
@@ -22,7 +22,7 @@ const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
 const lettiRecensioni = (u) =>
   `${u.readCount} ${plural(u.readCount, 'letto', 'letti')} · ${u.revCount} ${plural(u.revCount, 'recensione', 'recensioni')}`;
 
-export function SocialView({ onOpenReview, onReply }) {
+export const SocialView = memo(function SocialView({ onOpenReview, onReply }) {
   const reduceMotion = useReducedMotion();
   const { books, reviews, users, user, userData } = useLibrary();
   const [subTab, setSubTab] = useState(() => {
@@ -254,7 +254,7 @@ export function SocialView({ onOpenReview, onReply }) {
                     window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
                   }}
                   aria-label={`Apri la discussione su ${book.titolo}: ${reviewCount} ${plural(reviewCount, 'recensione', 'recensioni')}`}
-                  className="surface-card-interactive overflow-hidden flex flex-col cursor-pointer group text-left w-full min-w-0"
+                  className="surface-card-interactive draw-near [--near:204px] overflow-hidden flex flex-col cursor-pointer group text-left w-full min-w-0"
                 >
                   <BookAuraStage
                     src={book.copertina}
@@ -535,4 +535,4 @@ export function SocialView({ onOpenReview, onReply }) {
       )}
     </div>
   );
-}
+});

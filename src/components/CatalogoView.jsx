@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
@@ -99,7 +99,7 @@ const NO_STATS = { average: 0, count: 0 };
 const STATUS_GROUPS = ['Disponibili', 'In prestito', 'Scaduti'];
 const statusRank = (b, now) => (b.stato === 'disponibile' ? 0 : isScaduto(b.scadenza, now) ? 2 : 1);
 
-export function CatalogoView({ onSelectBook, onGoLoans }) {
+export const CatalogoView = memo(function CatalogoView({ onSelectBook, onGoLoans }) {
   const {
     books,
     reviews,
@@ -921,7 +921,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
               <article
                 onClick={() => onSelectBook(b.id, browseIds)}
-                className={`surface-card-interactive book-row p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
+                className={`surface-card-interactive draw-near [--near:138px] p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
                 }`}
               >
@@ -1079,4 +1079,4 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
       </AnimatePresence>
     </div>
   );
-}
+});

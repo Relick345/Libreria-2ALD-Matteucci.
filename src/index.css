@@ -1129,7 +1129,7 @@ a:focus-visible,
 /* Scroll pagina: niente rimbalzo a fine corsa, niente cambio larghezza
    quando compare la scrollbar (desktop), fondo ambientale ancorato a
    svh (la barra URL mobile che si ritrae non lo ridimensiona). */
-html { overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+html { overscroll-behavior-y: none; scrollbar-gutter: stable; }
 .ambient-bg-canvas { height: 100svh; bottom: auto; }
 
 /* Le transizioni colore "sempre attive" su html/fondo interferivano
@@ -1327,11 +1327,11 @@ html.theme-animating *::after {
 .sort-menu button[aria-checked='true'] { background: var(--brand-soft); color: var(--brand-soft-text); }
 
 /* --- Dock liquid glass ---
-   pan-y: lo scroll verticale della pagina partendo dalla dock resta
-   possibile; il drag orizzontale arriva ai pointer handler.
+   touch-action none: un dito sulla dock muove solo il vetro. Con lo
+   scroll permesso bastava un dito storto per spostare la pagina sotto.
    La dock stessa non ha transform/animazioni: non si muove mai. */
 .dock-liquid {
-  touch-action: pan-y;
+  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1711,19 +1711,40 @@ h1[tabindex='-1']:focus-visible { outline: none; box-shadow: none; }
 .auth-shelf-book:nth-child(-n + 3) { display: none; }
 .auth-shelf-books { padding-left: 0; }
 
-/* L'icona della dock salta quando la sezione diventa attiva */
-.mobile-floating-dock button[aria-current='page'] svg { animation: dockHop 440ms var(--ease-out); }
+/* Ogni icona della dock si anima a modo suo quando la sezione si apre:
+   il libro si sfoglia, lo zaino rimbalza, il cuore batte, il piu' gira. */
+.mobile-floating-dock button[aria-current='page'] svg { animation: dockHop 480ms var(--ease-out); }
+.mobile-floating-dock button[aria-current='page'] [data-dock='catalogo'] svg { animation-name: dockBook; }
+.mobile-floating-dock button[aria-current='page'] [data-dock='prestiti'] svg { transform-origin: 50% 100%; animation-name: dockPack; }
+.mobile-floating-dock button[aria-current='page'] [data-dock='recensioni'] svg { animation: dockBeat 620ms var(--ease-out); }
+.mobile-floating-dock button[aria-current='page'] [data-dock='proponi'] svg { animation: dockSpin 560ms var(--spring-pop); }
 @keyframes dockHop {
   35% { transform: translateY(-6px) rotate(-7deg) scale(1.1); }
   70% { transform: translateY(1px) rotate(3deg); }
 }
+@keyframes dockBook {
+  0% { transform: perspective(90px) rotateY(0deg); }
+  38% { transform: perspective(90px) translateY(-4px) rotateY(-62deg) scale(1.12); }
+  72% { transform: perspective(90px) translateY(0) rotateY(18deg); }
+}
+@keyframes dockPack {
+  22% { transform: scale(1.14, 0.8); }
+  50% { transform: translateY(-7px) scale(0.92, 1.12); }
+  76% { transform: translateY(0) scale(1.08, 0.92); }
+}
+@keyframes dockBeat {
+  18% { transform: scale(1.26); }
+  36% { transform: scale(0.96); }
+  54% { transform: scale(1.18); }
+}
+@keyframes dockSpin { from { transform: rotate(-180deg) scale(0.7); } }
 
 @media (min-width: 768px) {
   .demo-badge, #root > div[role='status'] { left: auto !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-shelf-book, .mobile-floating-dock button[aria-current='page'] svg { animation: none; }
+  .auth-shelf-book, .mobile-floating-dock button[aria-current='page'] [data-dock] svg { animation: none; }
   .book3d { transition: none; }
 }
 
@@ -1896,9 +1917,15 @@ h1[tabindex='-1']:focus-visible { outline: none; box-shadow: none; }
 /* Cambio sezione: chi entra e chi esce, sovrapposti */
 .tab-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
 .tab-stack > * { grid-area: 1 / 1; min-width: 0; }
+/* La sezione che entra scorre da fuori schermo. Se sporge, il telefono
+   allarga tutta la pagina per farcela stare e la dock scende e risale:
+   qui si taglia al bordo. clip, non hidden: la ricerca resta sticky. */
+@media (max-width: 767px) { main { overflow-x: clip; } }
 
 /* Il contenuto fuori dallo schermo non si calcola e non si disegna.
    Sta dentro la card, cosi' l'ombra non viene tagliata. */
+/* Card di altre liste: fuori schermo non si impaginano ne' si disegnano. */
+.draw-near { content-visibility: auto; contain-intrinsic-size: auto var(--near, 190px); }
 .book-card-body { content-visibility: auto; contain-intrinsic-size: auto 387px; }
 /* Con il tasto "Mettiti in coda" la card e' piu' alta: dirlo prima evita
    che la pagina si allunghi sotto il dito. */

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import {
   Power,
   Lock,
@@ -33,7 +33,7 @@ const CHAOS_POWERS = [
   { id: 'thanos', label: 'Thanos', icon: Wind },
 ];
 
-export function OlimpoView({ onOpenRadar }) {
+export const OlimpoView = memo(function OlimpoView({ onOpenRadar }) {
   const {
     user,
     users,
@@ -265,4 +265,4 @@ export function OlimpoView({ onOpenRadar }) {
       </section>
     </div>
   );
-}
+});

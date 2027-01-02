@@ -1,3 +1,7 @@
+/** Solo indirizzi da immagine: i dati arrivano da altri utenti. */
+export const isImageUrl = (url) =>
+  typeof url === 'string' && /^(https?:\/\/|data:image\/|blob:|\.{0,2}\/)./i.test(url.trim());
+
 export const DAY_MS = 86_400_000;
 
 /** Autore da mostrare: qualcuno ci ha incollato il link della copertina. */

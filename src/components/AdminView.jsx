@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import {
   Check,
@@ -64,7 +64,7 @@ function RequestCard({ id, outcome, children }) {
   );
 }
 
-export function AdminView({ onOpenEditBook, onOpenSguardo }) {
+export const AdminView = memo(function AdminView({ onOpenEditBook, onOpenSguardo }) {
   const {
     user,
     isGod,
@@ -969,4 +969,4 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
       />
     </div>
   );
-}
+});

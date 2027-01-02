@@ -74,6 +74,7 @@ import {
   restituzioneInAttesa,
 } from '../lib/utils';
 import { forgetSeen } from '../lib/recent';
+import { whenIdle } from '../lib/idle';
 
 export const LibraryContext = createContext(null);
 
@@ -225,10 +226,6 @@ function docsReader(read = (d) => ({ id: d.id, ...d.data() })) {
     return [...next.values()];
   };
 }
-
-/** Nei momenti liberi, mai mentre un'animazione e' in corso. */
-const whenIdle = (fn) =>
-  window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 800);
 
 const lastTouch = { uid: null, at: 0 };
 function touchLastActive(uid) {

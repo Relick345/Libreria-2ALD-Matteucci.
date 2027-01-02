@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getAvatarTone, getInitials } from '../lib/utils';
+import { isImageUrl, getAvatarTone, getInitials } from '../lib/utils';
 
 export function Avatar({ src, name = 'Utente', size = 'md', className = '' }) {
   const [failed, setFailed] = useState(false);
@@ -20,7 +20,7 @@ export function Avatar({ src, name = 'Utente', size = 'md', className = '' }) {
 
   const dims = sizeMap[size] || sizeMap.md;
   const tone = getAvatarTone(name);
-  const showImage = src && src.length > 10 && !failed;
+  const showImage = !failed && isImageUrl(src);
 
   if (showImage) {
     return (

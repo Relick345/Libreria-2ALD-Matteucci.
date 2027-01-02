@@ -4,6 +4,7 @@ import { Heart, Check, Clock, AlertTriangle, PenSquare, X, BookOpen, Share2, Lis
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import {
+  isImageUrl,
   computeBookStats,
   fetchBookSynopsis,
   generateFallbackSynopsis,
@@ -516,7 +517,7 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
   );
 
   const spineTheme = getBookSpineTheme(book.titolo);
-  const hasHeroImg = Boolean(book.copertina && book.copertina.trim().length > 4);
+  const hasHeroImg = isImageUrl(book.copertina);
 
   const innerContent = (
     <div className="flex flex-col h-full overflow-hidden text-[var(--ink-primary)]">
