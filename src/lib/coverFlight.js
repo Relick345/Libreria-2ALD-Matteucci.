@@ -70,8 +70,13 @@ function flyClone(cover, to, { start, lift = 0, spin = 0, duration = 520, fade =
  * Il libro salta nello zaino ("Miei libri") e lo zaino rimbalza.
  * Se la copertina e' fuori schermo parte da `fallback` (il pulsante toccato).
  */
-export async function flyToBackpack(cover, fallback) {
-  const target = [...document.querySelectorAll('[data-backpack]')].find((el) => el.getBoundingClientRect().width);
+export const flyToBackpack = (cover, fallback) => flyToDock('prestiti', cover, fallback);
+
+/** Libro restituito: torna sullo scaffale ("Catalogo"). */
+export const flyToShelf = (cover, fallback) => flyToDock('catalogo', cover, fallback);
+
+async function flyToDock(tab, cover, fallback) {
+  const target = [...document.querySelectorAll(`[data-dock="${tab}"]`)].find((el) => el.getBoundingClientRect().width);
   if (!cover || !target) return;
   const r = target.getBoundingClientRect();
   const size = 15;

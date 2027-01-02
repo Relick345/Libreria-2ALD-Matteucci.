@@ -194,7 +194,7 @@ export function SocialView({ onOpenReview, onReply }) {
                 {Icon && <Icon size={13} strokeWidth={1.75} />}
                 <span>{item.label}</span>
                 {item.badge && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand)] text-white text-micro sm:text-micro font-bold tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--brand-fill)] text-white text-micro sm:text-micro font-bold tabular-nums">
                     {item.badge}
                   </span>
                 )}

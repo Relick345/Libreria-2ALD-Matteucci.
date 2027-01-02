@@ -54,6 +54,24 @@ export function tempoRimanente(ms, now = Date.now()) {
   return `${g}g ${h}h ${m}m`;
 }
 
+/** Giorni di calendario alla scadenza (negativi se gia' scaduto). */
+export function giorniAllaScadenza(scadenza, now = Date.now()) {
+  const ms = toMillis(scadenza);
+  if (!ms) return null;
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  return Math.round((startOfDay(ms) - startOfDay(now)) / DAY_MS);
+}
+
+/** "scade domani", "scade tra 5 giorni", "scaduto da 2 giorni". */
+export function scadenzaLabel(scadenza, now = Date.now()) {
+  const giorni = giorniAllaScadenza(scadenza, now);
+  if (giorni === null) return '';
+  if (giorni < 0) return `scaduto da ${-giorni} ${giorni === -1 ? 'giorno' : 'giorni'}`;
+  if (giorni === 0) return toMillis(scadenza) <= now ? 'scaduto oggi' : 'scade oggi';
+  if (giorni === 1) return 'scade domani';
+  return `scade tra ${giorni} giorni`;
+}
+
 export function formatShortDate(ts) {
   const ms = toMillis(ts);
   if (!ms) return 'Adesso';

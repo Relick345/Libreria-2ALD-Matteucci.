@@ -18,33 +18,17 @@ import {
   Star,
   CalendarClock,
   AlarmClock,
+  Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { DAY_MS, formatShortDate, isScaduto, toMillis, waitlistPosition } from '../lib/utils';
+import { DAY_MS, formatShortDate, giorniAllaScadenza, isScaduto, scadenzaLabel, toMillis, waitlistPosition } from '../lib/utils';
+import { sendReminder } from '../lib/remind';
 import { downloadLoanIcs, googleCalendarUrl } from '../lib/calendar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { AnimatedNumber } from './AnimatedNumber';
 
 const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
-
-/** Giorni di calendario alla scadenza (negativi se gia' scaduto). */
-function giorniAllaScadenza(scadenza, now) {
-  const ms = toMillis(scadenza);
-  if (!ms) return null;
-  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  return Math.round((startOfDay(ms) - startOfDay(now)) / DAY_MS);
-}
-
-/** "scade domani", "scade tra 5 giorni", "scaduto da 2 giorni". */
-function scadenzaLabel(scadenza, now) {
-  const giorni = giorniAllaScadenza(scadenza, now);
-  if (giorni === null) return '';
-  if (giorni < 0) return `scaduto da ${-giorni} ${plural(-giorni, 'giorno', 'giorni')}`;
-  if (giorni === 0) return toMillis(scadenza) <= now ? 'scaduto oggi' : 'scade oggi';
-  if (giorni === 1) return 'scade domani';
-  return `scade tra ${giorni} giorni`;
-}
 
 const GIORNI_PROROGA = 14;
 
@@ -757,6 +741,20 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       </span>
                     </div>
                   </div>
+                  {b.stato === 'noleggiato' && b.noleggiato_da_uid !== user?.uid && (
+                    <button
+                      type="button"
+                      onClick={() => sendReminder(b, b.noleggiato_da, now)}
+                      className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold btn-press ${
+                        scaduto
+                          ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
+                          : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
+                      }`}
+                    >
+                      <Send size={15} strokeWidth={1.9} aria-hidden="true" />
+                      Ricorda a {String(b.noleggiato_da || 'chi lo ha').split(' ')[0]}
+                    </button>
+                  )}
                   {isAdmin && (
                     <button
                       type="button"

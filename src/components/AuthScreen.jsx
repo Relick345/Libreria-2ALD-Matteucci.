@@ -598,7 +598,7 @@ export function AuthScreen({ pwa }) {
                     onClick={() => setRememberMe((v) => !v)}
                     className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 ${
                       rememberMe
-                        ? 'bg-[var(--brand)] text-white shadow-xs'
+                        ? 'bg-[var(--brand-fill)] text-white shadow-xs'
                         : 'bg-[var(--bg-input)] border border-[var(--border-input)] text-transparent'
                     }`}
                   >

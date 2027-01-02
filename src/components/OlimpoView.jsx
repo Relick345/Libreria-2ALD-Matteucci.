@@ -76,7 +76,7 @@ export function OlimpoView({ onOpenRadar }) {
         <button
           type="button"
           onClick={onOpenRadar}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-xs sm:text-sm font-bold self-start sm:self-auto btn-press"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] min-h-[44px] text-white text-xs sm:text-sm font-bold self-start sm:self-auto btn-press"
         >
           <Radio size={16} strokeWidth={1.75} />
           Scansione online
@@ -202,7 +202,7 @@ export function OlimpoView({ onOpenRadar }) {
           Radar Bersagli
         </h2>
         <div className="rounded-xl bg-black/35 border border-white/10 p-4 space-y-3">
-          <label className="inline-flex items-center gap-2.5 cursor-pointer text-sm font-bold text-white">
+          <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer text-sm font-bold text-white">
             <input
               type="checkbox"
               checked={targetAll}
@@ -210,7 +210,7 @@ export function OlimpoView({ onOpenRadar }) {
                 setTargetAll(e.target.checked);
                 if (e.target.checked) setSelectedIds([]);
               }}
-              className="w-4 h-4 accent-[#D9A441]"
+              className="w-5 h-5 accent-[#D9A441]"
             />
             <span>Colpisci TUTTI gli utenti</span>
           </label>
@@ -220,13 +220,13 @@ export function OlimpoView({ onOpenRadar }) {
               otherUsers.map((u) => (
                 <label
                   key={u.id}
-                  className="flex items-center gap-2.5 p-2.5 rounded-lg bg-white/5 hover:bg-white/10 cursor-pointer"
+                  className="flex min-h-[48px] items-center gap-2.5 p-2.5 rounded-lg bg-white/5 hover:bg-white/10 cursor-pointer"
                 >
                   <input
                     type="checkbox"
                     checked={!targetAll && selectedIds.includes(u.id)}
                     onChange={() => toggleUserTarget(u.id)}
-                    className="w-4 h-4 accent-[#8B5CF6]"
+                    className="w-5 h-5 accent-[#8B5CF6]"
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white truncate">{u.nome}</p>

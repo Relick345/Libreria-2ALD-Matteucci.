@@ -363,7 +363,9 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
               className="w-8 h-8 sm:w-9 sm:h-9 aspect-square flex-none rounded-[10px] sm:rounded-xl img-outline shadow-xs"
             />
             <span className="font-display text-[15px] sm:text-xl font-bold tracking-tight text-[var(--ink-primary)] whitespace-nowrap truncate">
-              Libreria <span className="text-[var(--brand)]">2ALD</span>
+              {/* Con i tasti admin sul telefono non c'e' posto per tutto */}
+              <span className={isAdmin ? 'hidden sm:inline' : ''}>Libreria </span>
+              <span className="text-[var(--brand-soft-text)]">2ALD</span>
             </span>
           </button>
 
@@ -395,7 +397,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                       style={
                         tab.id === 'god'
                           ? { backgroundColor: '#171C28' }
-                          : { backgroundImage: 'linear-gradient(135deg, #2E1065, var(--brand) 58%, var(--brand-to))' }
+                          : { backgroundImage: 'linear-gradient(135deg, #2E1065, var(--brand-fill) 58%, var(--brand-fill-to))' }
                       }
                       className="absolute inset-0 rounded-xl -z-10 shadow-sm"
                     />
@@ -624,7 +626,7 @@ export function AppShell({ activeTab, onChangeTab, onOpenProfile, pwa, children 
                 className="relative flex flex-col min-h-[56px] items-center justify-center gap-[3px] py-1.5 rounded-[20px]"
               >
                 <span
-                  data-backpack={tab.id === 'prestiti' || undefined}
+                  data-dock={tab.id}
                   className="relative flex items-center justify-center w-14 h-8"
                 >
                   <Icon

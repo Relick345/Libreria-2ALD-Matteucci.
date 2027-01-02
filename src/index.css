@@ -22,6 +22,9 @@
   --ink-muted: #5B6B82;
 
   /* Default accent: Indigo */
+  /* Fondo con testo bianco sopra: sempre almeno 4,5:1, in ogni accento */
+  --brand-fill: #4F46E5;
+  --brand-fill-to: #7C3AED;
   --brand: #4F46E5;
   --brand-hover: #4338CA;
   --brand-to: #7C3AED;
@@ -37,7 +40,7 @@
   --warn-text: #B45309;
   --danger: #EF4444;
   --danger-soft: #FEF2F2;
-  --danger-text: #DC2626;
+  --danger-text: #B91C1C;
 
   --chrome-bg: rgba(248, 246, 252, 0.93);
   --dock-bg: rgba(255, 253, 250, 0.97);
@@ -101,6 +104,8 @@
 
 /* Accent Palettes */
 [data-accent="indigo"] {
+  --brand-fill: #4F46E5;
+  --brand-fill-to: #7C3AED;
   --brand: #4F46E5;
   --brand-hover: #4338CA;
   --brand-to: #7C3AED;
@@ -117,6 +122,8 @@
 }
 
 [data-accent="blue"] {
+  --brand-fill: #2563EB;
+  --brand-fill-to: #0369A1;
   --brand: #2563EB;
   --brand-hover: #1D4ED8;
   --brand-to: #0EA5E9;
@@ -133,6 +140,8 @@
 }
 
 [data-accent="emerald"] {
+  --brand-fill: #047857;
+  --brand-fill-to: #0F766E;
   --brand: #059669;
   --brand-hover: #047857;
   --brand-to: #14B8A6;
@@ -149,6 +158,8 @@
 }
 
 [data-accent="amber"] {
+  --brand-fill: #B45309;
+  --brand-fill-to: #C2410C;
   --brand: #D97706;
   --brand-hover: #B45309;
   --brand-to: #F97316;
@@ -165,6 +176,8 @@
 }
 
 [data-accent="rose"] {
+  --brand-fill: #E11D48;
+  --brand-fill-to: #BE185D;
   --brand: #E11D48;
   --brand-hover: #BE123C;
   --brand-to: #EC4899;
@@ -181,6 +194,8 @@
 }
 
 [data-accent="violet"] {
+  --brand-fill: #7C3AED;
+  --brand-fill-to: #9333EA;
   --brand: #7C3AED;
   --brand-hover: #6D28D9;
   --brand-to: #A855F7;
@@ -526,27 +541,27 @@
 /* Translucent sticky chrome */
 .chrome-translucent {
   background: var(--chrome-bg);
-  backdrop-filter: blur(20px) saturate(165%);
   -webkit-backdrop-filter: blur(20px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(165%);
 }
 
 .mobile-floating-dock {
   background: var(--dock-bg);
-  backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
   box-shadow: var(--shadow-dock), inset 0 1px 0 0 var(--card-inner-rim);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .chrome-translucent {
     background: var(--bg-ground);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .mobile-floating-dock {
     background: var(--bg-card-solid);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -1020,13 +1035,13 @@ a:focus-visible,
   box-shadow:0 18px 40px -8px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.09);
 }
 .dock-active-pill{
-  background-image:linear-gradient(135deg,#2E1065 0%,var(--brand) 58%,var(--brand-to) 100%);
+  background-image:linear-gradient(135deg,#2E1065 0%,var(--brand-fill) 58%,var(--brand-fill-to) 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(251,191,36,.45),0 6px 14px -6px rgba(76,29,149,.65);
 }
 
 /* CTA: viola profondo -> brand, filo d'oro in fondo (niente pastello) */
 .btn-brand{
-  background-image:linear-gradient(135deg,color-mix(in srgb,var(--brand) 72%,#1E0A4A) 0%,var(--brand) 55%,var(--brand-to) 100%);
+  background-image:linear-gradient(135deg,color-mix(in srgb,var(--brand-fill) 72%,#1E0A4A) 0%,var(--brand-fill) 55%,var(--brand-fill-to) 100%);
   box-shadow:0 10px 22px -8px var(--brand-glow),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(251,191,36,.4);
 }
 .btn-press:active:not(:disabled){transform:scale(.97)}
@@ -1057,7 +1072,7 @@ a:focus-visible,
 .libreria-toast-warning{border-left:4px solid #D97706!important}
 .libreria-toast-info{border-left:4px solid var(--brand)!important}
 .libreria-toast-close{background:var(--bg-subtle)!important;color:var(--ink-secondary)!important;border:1px solid var(--border-subtle)!important}
-.libreria-toast-action{background:var(--brand)!important;color:#fff!important;border-radius:10px!important;font-weight:700!important}
+.libreria-toast-action{background:var(--brand-fill)!important;color:#fff!important;border-radius:10px!important;font-weight:700!important}
 .libreria-toast-cancel{background:var(--bg-subtle)!important;color:var(--ink-secondary)!important;border-radius:10px!important}
 
 /* Badge DEMO: centrato nell'header, mai sopra contenuti/dock */
@@ -1183,14 +1198,13 @@ html.theme-animating *::after {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
-  /* Vetro piu' traslucido: si intravede il contenuto sfocato sotto,
-     etichette/badge restano leggibili (blur forte + fondo 78%). */
-  background: color-mix(in srgb, var(--bg-card-solid) 78%, transparent);
+  /* Sfocatura + fondo quasi pieno: il contenuto sotto si intuisce, ma
+     non si mischia alle etichette. Nota: -webkit- va scritto PRIMA della
+     proprieta' standard, altrimenti la build tiene solo la prima. */
+  background: color-mix(in srgb, var(--bg-card-solid) 90%, transparent);
 }
 .dock-liquid-indicator {
-  background-image: linear-gradient(135deg, #2E1065 0%, var(--brand) 58%, var(--brand-to) 100%);
-  backdrop-filter: blur(14px) saturate(190%);
-  -webkit-backdrop-filter: blur(14px) saturate(190%);
+  background-image: linear-gradient(135deg, #2E1065 0%, var(--brand-fill) 58%, var(--brand-fill-to) 100%);
   border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
@@ -1233,8 +1247,8 @@ html.theme-animating *::after {
 @media (prefers-reduced-transparency: reduce) {
   .dock-liquid { background: var(--bg-card-solid); }
   .dock-liquid-indicator {
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -1519,4 +1533,31 @@ html.theme-animating *::after {
 @media (prefers-reduced-motion: reduce) {
   .app-header, .sticky-search, .scanner-frame { transition: none; }
   .book-peek, .scanner-line { animation: none; }
+}
+
+/* --- GIRO 8: pannello Admin sul telefono ---
+   La tabella diventa una scheda per riga: prima stato e pulsanti
+   finivano fuori schermo a destra. */
+@media (max-width: 767px) {
+  .admin-table, .admin-table tbody { display: block; white-space: normal; }
+  .admin-table thead { display: none; }
+  .admin-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.875rem; }
+  .admin-table td { padding: 0; max-width: none; }
+  .admin-table td:last-child, .admin-table .admin-wide { grid-column: 1 / -1; }
+  .admin-actions { flex-wrap: wrap; gap: 0.5rem; }
+  .admin-actions > button { flex: 1 1 30%; min-height: 2.75rem; justify-content: center; border-radius: 0.75rem; }
+  /* Modifica ed Elimina su una riga loro, lontane da Restituito */
+  .admin-books .admin-actions > button:nth-last-child(-n + 2) { flex-basis: 45%; }
+}
+.admin-actions > button { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 700; }
+
+/* Timbro sulla richiesta appena gestita */
+.request-stamp { left: 50%; right: auto; top: 26%; width: 150px; margin-left: -75px; z-index: 5; padding: 0.5rem; background: color-mix(in srgb, var(--bg-card-solid) 88%, transparent); }
+.request-stamp strong { font-size: 1.25rem; }
+
+/* Telefono: una sola superficie sfocata (la dock), piccola e leggera.
+   L'header e' quasi pieno: la sfocatura li' costa e non si nota. */
+@media (max-width: 767px) {
+  .app-header.chrome-translucent { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mobile-floating-dock { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 }

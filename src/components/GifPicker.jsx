@@ -153,7 +153,7 @@ export function GifPicker({ selectedGif, onSelect }) {
               onClick={() => setCategory(cat.id)}
               className={`px-2.5 py-1 rounded-full text-caption font-semibold whitespace-nowrap transition-colors btn-press shrink-0 ${
                 active
-                  ? 'bg-[var(--brand)] text-white shadow-xs'
+                  ? 'bg-[var(--brand-fill)] text-white shadow-xs'
                   : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
@@ -211,7 +211,7 @@ export function GifPicker({ selectedGif, onSelect }) {
                   className="w-full h-full object-cover"
                 />
                 {isPicked && (
-                  <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--brand)] text-white flex items-center justify-center shadow-sm">
+                  <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--brand-fill)] text-white flex items-center justify-center shadow-sm">
                     <Check size={12} strokeWidth={2.5} />
                   </span>
                 )}

@@ -192,7 +192,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                       onClick={(e) => setThemeMode(id, e)}
                       className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors btn-press ${
                         active
-                          ? 'bg-[var(--brand)] text-white shadow-xs'
+                          ? 'bg-[var(--brand-fill)] text-white shadow-xs'
                           : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                       }`}
                     >
@@ -250,7 +250,7 @@ export function ProfileModal({ open, onClose, pwa }) {
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+                <label htmlFor="profile-email" className="text-xs font-semibold text-[var(--ink-secondary)]">
                   Email account
                 </label>
                 {user.emailVerified ? (
@@ -269,6 +269,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                 )}
               </div>
               <input
+                id="profile-email"
                 type="email"
                 value={user.email || ''}
                 disabled

@@ -152,7 +152,7 @@ export function ApproveLoanModal({ request, onConfirm, onClose }) {
                   onClick={() => setDays(preset)}
                   className={`px-3 py-1 rounded-full text-xs font-bold tabular-nums btn-press ${
                     numericDays === preset
-                      ? 'bg-[var(--brand)] text-white'
+                      ? 'bg-[var(--brand-fill)] text-white'
                       : 'bg-[var(--bg-card-solid)] text-[var(--ink-secondary)]'
                   }`}
                 >

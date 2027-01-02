@@ -8,7 +8,7 @@ const REST_Y = -22;
 const REST_X = 4;
 
 /** Timbro da biblioteca: cade sulla copertina quando la richiesta parte. */
-export function LoanStamp({ date, fresh = false, className = '' }) {
+export function LoanStamp({ label = 'Richiesto', date, fresh = false, className = '' }) {
   const reduce = useReducedMotion();
   return (
     <motion.span
@@ -18,7 +18,7 @@ export function LoanStamp({ date, fresh = false, className = '' }) {
       transition={{ type: 'spring', stiffness: 620, damping: 24, mass: 0.9 }}
       className={`loan-stamp ${className}`}
     >
-      <strong>Richiesto</strong>
+      <strong>{label}</strong>
       {date && <span>{date}</span>}
     </motion.span>
   );

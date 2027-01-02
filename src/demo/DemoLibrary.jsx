@@ -19,6 +19,9 @@ const DAY = 86_400_000;
 const now0 = Date.now();
 const cover = (isbn) => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
 
+// ?demo=1&ruolo=admin|god mostra i pannelli riservati, sempre con dati finti.
+const DEMO_ROLE = new URLSearchParams(window.location.search).get('ruolo');
+
 const DEMO_USERS = [
   { id: 'demo-riccardo', nome: 'Riccardo', email: 'riccardo@demo.local', ruolo: 'utente', badge: 'Lettore seriale', libri_letti: ['b3', 'b7', 'b10'], avatar: null },
   { id: 'demo-giulia', nome: 'Giulia', email: 'giulia@demo.local', ruolo: 'utente', badge: null, libri_letti: ['b1', 'b2', 'b5', 'b8', 'b11'], avatar: null },
@@ -35,7 +38,7 @@ const DEMO_BOOKS = [
   { id: 'b3', titolo: 'Il piccolo principe', autore: 'Antoine de Saint-Exupéry', genere: 'Favola', data_pubblicazione: '1943', copertina: cover('9780156012195'), trama: 'Un pilota incontra nel deserto un piccolo principe arrivato da un altro pianeta: una favola sull’amicizia e sul guardare col cuore.', stato: 'disponibile', caricato_da: 'Riccardo', caricato_da_uid: 'demo-riccardo', data_aggiunta: now0 - 35 * DAY },
   { id: 'b4', titolo: 'Lo Hobbit', autore: 'J.R.R. Tolkien', genere: 'Fantasy', data_pubblicazione: '1937', copertina: cover('9780547928227'), trama: 'Bilbo Baggins lascia la Contea con Gandalf e tredici nani per riconquistare un tesoro custodito dal drago Smaug.', stato: 'noleggiato', noleggiato_da: 'Riccardo', noleggiato_da_uid: 'demo-riccardo', scadenza: now0 + 2 * DAY + 5 * 3_600_000, caricato_da: 'Tommy', caricato_da_uid: 'demo-tommy', data_aggiunta: now0 - 33 * DAY },
   { id: 'b5', titolo: 'Dune', autore: 'Frank Herbert', genere: 'Fantascienza', data_pubblicazione: '1965', copertina: cover('9780441172719'), trama: 'Sul pianeta deserto Arrakis si raccoglie la spezia più preziosa dell’universo. Paul Atreides ne cambierà il destino.', stato: 'disponibile', caricato_da: 'Damiano', caricato_da_uid: 'demo-damiano', data_aggiunta: now0 - 30 * DAY },
-  { id: 'b6', titolo: 'Il nome della rosa', autore: 'Umberto Eco', genere: 'Giallo', data_pubblicazione: '1980', copertina: '', trama: 'In un’abbazia medievale una serie di morti misteriose: frate Guglielmo indaga tra libri proibiti e segreti.', stato: 'noleggiato', noleggiato_da: 'Sara', noleggiato_da_uid: 'demo-sara', scadenza: now0 - 2 * DAY, caricato_da: 'Giulia', caricato_da_uid: 'demo-giulia', data_aggiunta: now0 - 28 * DAY },
+  { id: 'b6', titolo: 'Il nome della rosa', autore: 'Umberto Eco', genere: 'Giallo', data_pubblicazione: '1980', copertina: '', trama: 'In un’abbazia medievale una serie di morti misteriose: frate Guglielmo indaga tra libri proibiti e segreti.', stato: 'noleggiato', noleggiato_da: 'Sara', noleggiato_da_uid: 'demo-sara', scadenza: now0 - 2 * DAY, caricato_da: 'Riccardo', caricato_da_uid: 'demo-riccardo', data_aggiunta: now0 - 28 * DAY },
   { id: 'b7', titolo: 'Orgoglio e pregiudizio', autore: 'Jane Austen', genere: 'Classico', data_pubblicazione: '1813', copertina: cover('9780141439518'), trama: 'Elizabeth Bennet e Mr Darcy: orgoglio, malintesi e uno dei romanzi d’amore più amati di sempre.', stato: 'disponibile', caricato_da: 'Sara', caricato_da_uid: 'demo-sara', data_aggiunta: now0 - 25 * DAY },
   { id: 'b8', titolo: 'Il grande Gatsby', autore: 'F. Scott Fitzgerald', genere: 'Classico', data_pubblicazione: '1925', copertina: cover('9780743273565'), trama: 'Feste sfarzose, sogni e illusioni nell’America degli anni Venti, raccontati da Nick Carraway.', stato: 'noleggiato', noleggiato_da: 'Riccardo', noleggiato_da_uid: 'demo-riccardo', scadenza: now0 + 16 * DAY, caricato_da: 'Mattia', caricato_da_uid: 'demo-mattia', data_aggiunta: now0 - 22 * DAY },
   { id: 'b9', titolo: 'Moby Dick', autore: 'Herman Melville', genere: 'Avventura', data_pubblicazione: '1851', copertina: cover('9780142437247'), trama: 'Il capitano Achab insegue la balena bianca in un viaggio che diventa ossessione.', stato: 'disponibile', caricato_da: 'Tommy', caricato_da_uid: 'demo-tommy', data_aggiunta: now0 - 20 * DAY },
@@ -63,11 +66,17 @@ const DEMO_COMMENTS = [
 ];
 
 export function DemoLibraryProvider({ children }) {
-  const [books] = useState(DEMO_BOOKS);
+  const [books, setBooks] = useState(DEMO_BOOKS);
   const [reviews, setReviews] = useState(DEMO_REVIEWS);
   const [comments] = useState(DEMO_COMMENTS);
   const [requests, setRequests] = useState([
     { id: 'req1', tipo: 'prestito', stato: 'in_attesa', libroId: 'b5', titolo: 'Dune', richiedente: 'Riccardo', richiedente_uid: 'demo-riccardo', data: now0 - DAY },
+    ...(DEMO_ROLE
+      ? [
+          { id: 'req2', tipo: 'nuovo_libro', stato: 'in_attesa', richiedente: 'Giulia', richiedente_uid: 'demo-giulia', data: now0 - 2 * DAY, dati: { titolo: 'Cuore', autore: 'Edmondo De Amicis', genere: 'Classico', trama: 'Un anno di scuola raccontato nel diario di Enrico.' } },
+          { id: 'req3', tipo: 'prestito', stato: 'in_attesa', libroId: 'b9', titolo: DEMO_BOOKS[8].titolo, richiedente: 'Mattia', richiedente_uid: 'demo-mattia', data: now0 - 3 * DAY },
+        ]
+      : []),
   ]);
   const [waitlist, setWaitlist] = useState([
     { id: 'w1', tipo: 'coda', stato: 'in_coda', libroId: 'b2', titolo: DEMO_BOOKS[1].titolo, richiedente: 'Riccardo', richiedente_uid: 'demo-riccardo', data: now0 - 2 * DAY },
@@ -164,6 +173,11 @@ export function DemoLibraryProvider({ children }) {
     [books, user.uid]
   );
 
+  const chiudiRichiesta = async (reqId) => {
+    setRequests((prev) => prev.filter((x) => x.id !== reqId));
+    toast.success('Richiesta gestita (demo)');
+  };
+
   const demoNoop = useCallback(async () => {
     toast.info('Modalità demo: azione non eseguita sui dati veri');
   }, []);
@@ -175,8 +189,8 @@ export function DemoLibraryProvider({ children }) {
     isLoaded: true,
     dataError: null,
     myRequests: [...requests, ...waitlist].filter((r) => r.richiedente_uid === user.uid),
-    isAdmin: false,
-    isGod: false,
+    isAdmin: DEMO_ROLE === 'admin' || DEMO_ROLE === 'god',
+    isGod: DEMO_ROLE === 'god',
     books,
     requests,
     waitlist,
@@ -225,10 +239,27 @@ export function DemoLibraryProvider({ children }) {
     inviaCommento: demoNoop,
     eliminaCommento: demoNoop,
     vota: demoNoop,
-    approvaProposta: demoNoop,
-    approvaPrestito: demoNoop,
-    rifiutaRichiesta: demoNoop,
-    restituisciLibro: demoNoop,
+    approvaProposta: chiudiRichiesta,
+    approvaPrestito: async (reqId, giorni) => {
+      const req = requests.find((x) => x.id === reqId);
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === req?.libroId
+            ? { ...b, stato: 'noleggiato', noleggiato_da: req.richiedente, noleggiato_da_uid: req.richiedente_uid, scadenza: Date.now() + giorni * DAY }
+            : b
+        )
+      );
+      await chiudiRichiesta(reqId);
+    },
+    rifiutaRichiesta: chiudiRichiesta,
+    restituisciLibro: async (libroId) => {
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === libroId ? { ...b, stato: 'disponibile', noleggiato_da: null, noleggiato_da_uid: null, scadenza: null } : b
+        )
+      );
+      toast.success('Libro restituito (demo)');
+    },
     prolungaPrestito: demoNoop,
     salvaModificaLibro: demoNoop,
     eliminaLibro: demoNoop,
@@ -251,7 +282,7 @@ export function DemoLibraryProvider({ children }) {
     <LibraryContext.Provider value={value}>
       <div
         role="status"
-        className="demo-badge fixed z-[90] rounded-full bg-[var(--brand)] text-white font-bold shadow-lg pointer-events-none" title="Anteprima demo con dati finti"
+        className="demo-badge fixed z-[90] rounded-full bg-[var(--brand-fill)] text-white font-bold shadow-lg pointer-events-none" title="Anteprima demo con dati finti"
       >
         DEMO
       </div>
