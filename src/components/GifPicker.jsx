@@ -127,7 +127,7 @@ export function GifPicker({ selectedGif, onSelect }) {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cerca GIF (es. applausi, risate, shock, libri, gatti)..."
+          placeholder="Cerca una GIF"
           className="w-full rounded-xl field-input pl-9 pr-8 py-2 text-sm"
         />
         {query && (
@@ -135,7 +135,7 @@ export function GifPicker({ selectedGif, onSelect }) {
             type="button"
             onClick={() => setQuery('')}
             aria-label="Cancella ricerca GIF"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           >
             <X size={13} />
           </button>

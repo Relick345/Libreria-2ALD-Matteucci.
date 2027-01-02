@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Search, Camera, Check, AlertCircle, ScanBarcode, Wand2, X } from 'lucide-react';
+import { Search, Check, AlertCircle, ScanBarcode, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import { fetchItalianSynopsis, normalizeText, searchItalianBooks } from '../lib/utils';
 import { lookupIsbn } from '../lib/isbn';
 import { BookAuraStage, BookCover } from './BookCover';
 import { BarcodeScanner } from './BarcodeScanner';
+import { PhotoPicker } from './PhotoPicker';
+import { useBackToClose } from '../hooks/useBackToClose';
 
 export function ProponiView() {
   const { inviaProposta, books } = useLibrary();
@@ -27,6 +29,7 @@ export function ProponiView() {
   const [fetchingTrama, setFetchingTrama] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [scanning, setScanning] = useState(false);
+  useBackToClose('scanner', scanning, () => setScanning(false));
   const [lookingUp, setLookingUp] = useState(false);
 
   useEffect(() => {
@@ -125,11 +128,10 @@ export function ProponiView() {
     }
   };
 
-  const handleFileChange = (e) => {
-    const picked = e.target.files?.[0];
-    if (!picked) return;
+  const handlePickPhoto = (picked) => {
     setFile(picked);
-    e.target.value = ''; // riscegliere la stessa foto deve funzionare
+    setFilePreview('');
+    if (!picked) return;
     const reader = new FileReader();
     reader.onload = (ev) => setFilePreview(String(ev.target?.result || ''));
     reader.readAsDataURL(picked);
@@ -383,26 +385,7 @@ export function ProponiView() {
 
         <div className="rounded-2xl bg-[var(--bg-subtle)] p-4 space-y-3">
           <p className="text-xs font-semibold text-[var(--ink-secondary)]">Copertina (opzionale)</p>
-          <div className="flex items-center gap-2">
-            <label className="photo-pick flex-1 min-h-[48px] px-4 rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] inline-flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer btn-press">
-              <Camera size={18} strokeWidth={1.9} aria-hidden="true" />
-              {file ? 'Cambia foto' : 'Scatta o scegli una foto'}
-              <input type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
-            </label>
-            {file && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFile(null);
-                  setFilePreview('');
-                }}
-                aria-label="Togli la foto"
-                className="w-12 h-12 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] flex items-center justify-center btn-press"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+          <PhotoPicker file={file} onPick={handlePickPhoto} />
           <input
             type="url"
             value={urlCopertina}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { PhotoPicker } from '../PhotoPicker';
 import { useLibrary } from '../../hooks/useLibrary';
 import { fetchItalianSynopsis } from '../../lib/utils';
 
@@ -196,12 +197,7 @@ export function EditBookModal({ bookId, onClose }) {
 
           <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 space-y-3">
             <p className="text-xs font-semibold text-[var(--ink-secondary)]">Aggiorna copertina (opzionale)</p>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-[var(--ink-secondary)]"
-            />
+            <PhotoPicker file={file} onPick={setFile} />
             <input
               type="url"
               value={urlCopertina}

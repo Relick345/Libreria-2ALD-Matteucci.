@@ -220,7 +220,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                       aria-label={`Colore ${opt.label}`}
                       onClick={(e) => setAccent(opt.id, e)}
                       style={{ backgroundColor: opt.color }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform btn-press ${
+                      className={`tap-area w-9 h-9 rounded-full flex items-center justify-center text-white transition-transform btn-press ${
                         selected ? 'scale-110 ring-2 ring-offset-2 ring-[var(--ink-primary)] ring-offset-[var(--bg-subtle)]' : 'opacity-85 hover:opacity-100'
                       }`}
                     >
@@ -262,7 +262,7 @@ export function ProfileModal({ open, onClose, pwa }) {
                   <button
                     type="button"
                     onClick={() => resendVerificationEmail().catch((err) => toast.error(err.message))}
-                    className="text-caption font-bold text-[var(--brand-soft-text)] hover:underline"
+                    className="py-3.5 -my-3.5 text-caption font-bold text-[var(--brand-soft-text)] hover:underline"
                   >
                     Invia link di verifica
                   </button>

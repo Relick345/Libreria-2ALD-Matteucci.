@@ -1416,6 +1416,10 @@ html.theme-animating *::after {
   select { font-size: 1rem; }
   .field-input:not(textarea) { min-height: 3rem; }
 
+  /* Finestre dal basso: ogni pulsante si prende col pollice */
+  [role='dialog'] button:not(.tap-area, .book3d, .book-peek) { min-height: 2.75rem; }
+  [role='dialog'] button[aria-label^='Chiudi'] { min-width: 2.75rem; }
+
   /* Header che si ritira scorrendo in giu': 56px in piu' per i libri.
      La fascia della tacca resta coperta. */
   .app-header, .sticky-search { transition: transform 260ms var(--ease-out); }

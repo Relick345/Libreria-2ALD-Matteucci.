@@ -17,6 +17,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
 import { trackCoverClick } from './lib/coverFlight';
+import { useBackToClose } from './hooks/useBackToClose';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
 
 const PrestitiView = lazy(() => import('./components/PrestitiView').then((m) => ({ default: m.PrestitiView })));
@@ -97,6 +98,18 @@ function AppContent() {
   const [editBookId, setEditBookId] = useState(null);
   const [radarOpen, setRadarOpen] = useState(false);
   const [sguardoUid, setSguardoUid] = useState(null);
+  useBackToClose(
+    'modale',
+    Boolean(profileOpen || reviewBookId || replyTarget || editBookId || radarOpen || sguardoUid),
+    () => {
+      setProfileOpen(false);
+      setReviewBookId(null);
+      setReplyTarget(null);
+      setEditBookId(null);
+      setRadarOpen(false);
+      setSguardoUid(null);
+    }
+  );
 
   useEffect(() => {
     tabRef.current = tab;

@@ -12,6 +12,7 @@ L'app si usa quasi solo dal telefono: si progetta a 360px e si allarga dopo.
 | Colori | Solo variabili CSS (`--brand`, `--ok-soft`, `--ink-secondary`…): gli hex a mano non seguono tema scuro e accento. Eccezioni: dorsi dei libri e timbro. |
 | Raggi | `rounded-xl` campi e pulsanti, `rounded-2xl` riquadri, `rounded-full` chip. Le schede dal basso usano 28px. |
 | Barre | L'header si ritira scorrendo in giu' (`html[data-compact]`). Nessun pulsante fluttuante sopra il contenuto: per tornare in cima si ritocca la sezione attiva. |
+| Finestre | Il tasto Indietro le chiude: `useBackToClose`. Le foto si scelgono sempre con `PhotoPicker`, mai con il campo file del browser. |
 
 ## Movimento
 
