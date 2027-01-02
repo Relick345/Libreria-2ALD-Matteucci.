@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import {
   Check,
   X,
@@ -12,6 +13,8 @@ import {
   Trash2,
   Plus,
   Users,
+  Send,
+  Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
@@ -20,16 +23,42 @@ import {
   formatShortDate,
   isScaduto,
   resolveUser,
-  tempoRimanente,
+  scadenzaLabel,
   toMillis,
   groupDuplicateUsers,
   countUserReferences,
   suggestPrimaryUserId,
 } from '../lib/utils';
+import { coverNear, flyToShelf } from '../lib/coverFlight';
+import { sendReminder } from '../lib/remind';
+import { useBackToClose } from '../hooks/useBackToClose';
 import { Avatar } from './Avatar';
+import { LoanStamp } from './Book3D';
 import { BookCover } from './BookCover';
 import { useConfirm } from './ConfirmDialog';
 import { ApproveLoanModal } from './modals/ApproveLoanModal';
+
+/** Richiesta gestita: prende il timbro, poi esce di lato (destra = approvata). */
+function RequestCard({ id, outcome, children }) {
+  const present = useIsPresent();
+  const reduce = useReducedMotion();
+  const stamp = !present && outcome.current?.id === id ? outcome.current.label : '';
+  const side = stamp === 'Approvato' ? 1 : -1;
+  return (
+    <motion.div
+      layout={reduce ? false : 'position'}
+      exit={
+        reduce
+          ? { opacity: 0, transition: { duration: 0.15 } }
+          : { x: side * 260, rotate: side * 7, opacity: 0, transition: { duration: 0.3, delay: 0.55, ease: [0.5, 0, 0.9, 0.5] } }
+      }
+      className="relative surface-card p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4"
+    >
+      {children}
+      {stamp && <LoanStamp label={stamp} fresh className="request-stamp" />}
+    </motion.div>
+  );
+}
 
 export function AdminView({ onOpenEditBook, onOpenSguardo }) {
   const {
@@ -63,6 +92,9 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
   const { confirm, prompt } = useConfirm();
   const [approvingLoanReq, setApprovingLoanReq] = useState(null);
   const [busyReqId, setBusyReqId] = useState(null);
+  // Esito dell'ultima richiesta gestita qui: lo legge la card mentre esce.
+  const outcomeRef = useRef(null);
+  useBackToClose('approva', Boolean(approvingLoanReq), () => setApprovingLoanReq(null));
   const sortedRequests = useMemo(
     () => [...requests].sort((a, b) => toMillis(a.data) - toMillis(b.data)),
     [requests]
@@ -122,7 +154,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           </span>
           {expiredTotal > 0 && (
             <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] font-bold">
-              {expiredTotal} scaduti
+              {expiredTotal} {expiredTotal === 1 ? 'scaduto' : 'scaduti'}
             </span>
           )}
           <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[var(--bg-card-solid)] shadow-[var(--shadow-card)] text-[var(--ink-primary)]">
@@ -150,7 +182,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                   });
                   if (ok) pulisciAllarmi().catch(() => toast.error('Errore pulizia log'));
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold btn-press"
+                className="px-3 min-h-[44px] rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold btn-press"
               >
                 Pulisci log
               </button>
@@ -197,12 +229,19 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
           Richieste in attesa ({requests.length})
         </h2>
 
-        {requests.length === 0 ? (
-          <div className="surface-card p-8 text-center text-sm text-[var(--ink-muted)] font-medium">
+        {requests.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: outcomeRef.current ? 0.9 : 0 }}
+            className="surface-card p-8 text-center text-sm text-[var(--ink-muted)] font-medium"
+          >
             Nessuna richiesta in attesa di approvazione.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          </motion.div>
+        )}
+        {requests.length > 0 || outcomeRef.current ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 overflow-x-clip">
+            <AnimatePresence>
             {sortedRequests.map((r) => {
               const isBookProposal = r.tipo === 'nuovo_libro';
               const isProroga = r.tipo === 'proroga';
@@ -213,7 +252,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                 : [];
 
               return (
-                <div key={r.id} className="surface-card p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4">
+                <RequestCard key={r.id} id={r.id} outcome={outcomeRef}>
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span
@@ -296,6 +335,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                       onClick={async () => {
                         if (isBookProposal) {
                           setBusyReqId(r.id);
+                          outcomeRef.current = { id: r.id, label: 'Approvato' };
                           try {
                             await approvaProposta(r.id);
                           } catch (e) {
@@ -307,7 +347,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           setApprovingLoanReq(r);
                         }
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold btn-press disabled:opacity-60"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-sm font-bold btn-press disabled:opacity-60"
                     >
                       <Check size={14} strokeWidth={2.2} />
                       {busy ? 'Attendi…' : 'Approva'}
@@ -317,6 +357,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                       disabled={busy}
                       onClick={async () => {
                         setBusyReqId(r.id);
+                        outcomeRef.current = { id: r.id, label: 'Rifiutato' };
                         try {
                           await rifiutaRichiesta(r.id);
                         } catch (e) {
@@ -325,17 +366,18 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           setBusyReqId(null);
                         }
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-bold btn-press disabled:opacity-60"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-sm font-bold btn-press disabled:opacity-60"
                     >
                       <X size={14} strokeWidth={2.2} />
                       Rifiuta
                     </button>
                   </div>
-                </div>
+                </RequestCard>
               );
             })}
+            </AnimatePresence>
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Catalogo & Prestiti Table */}
@@ -352,15 +394,15 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                 type="search"
                 value={bookSearch}
                 onChange={(e) => setBookSearch(e.target.value)}
-                placeholder="Filtra libri..."
-                className="w-full rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-9 pr-3 py-2 text-sm outline-none focus:outline-2 focus:outline-[var(--brand)]"
+                aria-label="Filtra libri" placeholder="Titolo o autore"
+                className="w-full rounded-xl field-input pl-9 pr-3 py-2 text-sm"
               />
             </div>
             {expiredTotal > 0 && (
               <button
                 type="button"
                 onClick={() => setOnlyExpired((v) => !v)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 btn-press ${
+                className={`px-3 min-h-[44px] rounded-xl text-xs font-bold shrink-0 btn-press ${
                   onlyExpired
                     ? 'bg-[#DC2626] text-white'
                     : 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
@@ -373,7 +415,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
         </div>
 
         <div className="surface-card overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
+          <table className="admin-books admin-table w-full text-left text-xs sm:text-sm whitespace-nowrap">
             <thead className="bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[var(--ink-secondary)] font-semibold">
               <tr>
                 <th className="px-4 py-3">Libro</th>
@@ -426,7 +468,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               scaduto ? 'text-[var(--danger-text)]' : 'text-[var(--warn-text)]'
                             }`}
                           >
-                            {tempoRimanente(b.scadenza, now)}
+                            {scadenzaLabel(b.scadenza, now)}
                           </p>
                         </div>
                       ) : (
@@ -437,7 +479,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     </td>
 
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="admin-actions flex items-center justify-end gap-1.5">
                         {b.stato === 'noleggiato' && (
                           <>
                             <button
@@ -455,20 +497,24 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                                   prolungaPrestito(b.id, val).catch(() => toast.error('Errore'));
                                 }
                               }}
-                              className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-lg bg-[var(--ok-soft)] text-[var(--ok-text)] font-bold text-xs btn-press"
+                              className="px-2.5 py-1.5 rounded-lg bg-[var(--ok-soft)] text-[var(--ok-text)] font-bold text-xs btn-press"
                             >
-                              <Plus size={12} /> G
+                              <Plus size={14} aria-hidden="true" /> Giorni
                             </button>
                             <button
                               type="button"
-                              onClick={async () => {
+                              onClick={async (e) => {
+                                const button = e.currentTarget;
+                                const cover = coverNear(button);
                                 const ok = await confirm({
-                                  title: 'Terminare il prestito?',
+                                  title: 'Libro restituito?',
                                   message: `"${b.titolo}" verrà segnato come letto e tornerà disponibile.`,
-                                  confirmLabel: 'Concludi',
+                                  confirmLabel: 'Restituito',
                                 });
                                 if (ok) {
-                                  restituisciLibro(b.id).catch(() => toast.error('Errore'));
+                                  restituisciLibro(b.id)
+                                    .then(() => flyToShelf(cover, button))
+                                    .catch(() => toast.error('Errore'));
                                 }
                               }}
                               className={`px-2.5 py-1.5 rounded-lg font-bold text-xs btn-press ${
@@ -477,17 +523,26 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                                   : 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
                               }`}
                             >
-                              Fine
+                              <Undo2 size={14} aria-hidden="true" /> Restituito
                             </button>
+                            {b.noleggiato_da_uid !== user?.uid && (
+                              <button
+                                type="button"
+                                onClick={() => sendReminder(b, borrower?.nome, now)}
+                                className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-primary)] btn-press"
+                              >
+                                <Send size={14} aria-hidden="true" /> Ricorda
+                              </button>
+                            )}
                           </>
                         )}
                         <button
                           type="button"
                           onClick={() => onOpenEditBook(b.id)}
-                          aria-label="Modifica libro"
+                          aria-label={`Modifica ${b.titolo}`}
                           className="p-1.5 rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-secondary)] btn-press"
                         >
-                          <Pencil size={14} />
+                          <Pencil size={14} aria-hidden="true" /><span className="md:hidden">Modifica</span>
                         </button>
                         <button
                           type="button"
@@ -502,10 +557,10 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               eliminaLibro(b.id).catch(() => toast.error('Errore eliminazione'));
                             }
                           }}
-                          aria-label="Elimina libro"
+                          aria-label={`Elimina ${b.titolo}`}
                           className="p-1.5 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] btn-press"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" /><span className="md:hidden">Elimina</span>
                         </button>
                       </div>
                     </td>
@@ -675,14 +730,14 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
               type="search"
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
-              placeholder="Cerca utente o email..."
-              className="w-full rounded-xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-9 pr-3 py-2 text-sm outline-none focus:outline-2 focus:outline-[var(--brand)]"
+              aria-label="Cerca utente" placeholder="Nome o email"
+              className="w-full rounded-xl field-input pl-9 pr-3 py-2 text-sm"
             />
           </div>
         </div>
 
         <div className="surface-card overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm whitespace-nowrap">
+          <table className="admin-table w-full text-left text-xs sm:text-sm whitespace-nowrap">
             <thead className="bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] text-[var(--ink-secondary)] font-semibold">
               <tr>
                 <th className="px-4 py-3">Utente</th>
@@ -734,22 +789,22 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
 
                     <td
                       title={u.email}
-                      className="px-4 py-3 text-[var(--ink-secondary)] max-w-[200px] md:max-w-[300px] lg:max-w-none truncate lg:whitespace-normal"
+                      className="admin-wide px-4 py-3 text-[var(--ink-secondary)] max-w-[200px] md:max-w-[300px] lg:max-w-none truncate lg:whitespace-normal"
                     >
                       {u.email}
                     </td>
 
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="admin-actions flex items-center justify-end gap-1.5">
                         {isGod && (
                           <>
                             <button
                               type="button"
-                              title="Sguardo Divino"
+                              title="Sguardo Divino" aria-label={`Sguardo Divino: ${u.nome}`}
                               onClick={() => onOpenSguardo(u.id)}
                               className="p-1.5 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] btn-press"
                             >
-                              <Eye size={14} />
+                              <Eye size={14} aria-hidden="true" /><span className="md:hidden">Guarda</span>
                             </button>
                             {u.ruolo !== 'god' && (
                               <button
@@ -770,12 +825,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                                 }}
                                 className="px-2 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-soft-text)] text-xs font-bold btn-press"
                               >
-                                {u.ruolo === 'admin' ? 'Retrocedi' : 'Admin'}
+                                {u.ruolo === 'admin' ? 'Retrocedi' : 'Fai admin'}
                               </button>
                             )}
                             <button
                               type="button"
-                              title="Assegna Badge"
+                              title="Assegna Badge" aria-label={`Assegna Badge: ${u.nome}`}
                               onClick={async () => {
                                 const val = await prompt({
                                   title: `Badge per ${u.nome}`,
@@ -789,11 +844,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               }}
                               className="p-1.5 rounded-lg bg-[var(--warn-soft)] text-[var(--warn-text)] btn-press"
                             >
-                              <Tag size={14} />
+                              <Tag size={14} aria-hidden="true" /><span className="md:hidden">Badge</span>
                             </button>
                             <button
                               type="button"
                               title={isBanned ? 'Sblocca dispositivo' : 'Banna dispositivo'}
+                              aria-label={`${isBanned ? 'Sblocca' : 'Banna'} dispositivo: ${u.nome}`}
                               onClick={async () => {
                                 const ok = await confirm({
                                   title: isBanned
@@ -812,14 +868,14 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                                   : 'bg-[#171C28] text-[#FCA5A5]'
                               }`}
                             >
-                              <Ban size={14} />
+                              <Ban size={14} aria-hidden="true" /><span className="md:hidden">{isBanned ? 'Sblocca' : 'Banna'}</span>
                             </button>
                           </>
                         )}
 
                         <button
                           type="button"
-                          title="Modifica nome"
+                          title="Modifica nome" aria-label={`Modifica nome: ${u.nome}`}
                           onClick={async () => {
                             const val = await prompt({
                               title: `Rinomina ${u.nome}`,
@@ -832,13 +888,13 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           }}
                           className="p-1.5 rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-secondary)] btn-press"
                         >
-                          <Pencil size={14} />
+                          <Pencil size={14} aria-hidden="true" /><span className="md:hidden">Rinomina</span>
                         </button>
 
                         {u.id !== user?.uid && (
                           <button
                             type="button"
-                            title="Elimina account"
+                            title="Elimina account" aria-label={`Elimina account: ${u.nome}`}
                             onClick={async () => {
                               const ok = await confirm({
                                 title: `Eliminare l'account di ${u.nome}?`,
@@ -852,7 +908,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             }}
                             className="p-1.5 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] btn-press"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={14} aria-hidden="true" /><span className="md:hidden">Elimina</span>
                           </button>
                         )}
                       </div>
@@ -869,6 +925,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
         request={approvingLoanReq}
         onConfirm={async (reqId, days) => {
           setBusyReqId(reqId);
+          outcomeRef.current = { id: reqId, label: 'Approvato' };
           try {
             await approvaPrestito(reqId, days);
           } catch (e) {

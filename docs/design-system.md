@@ -10,6 +10,8 @@ L'app si usa quasi solo dal telefono: si progetta a 360px e si allarga dopo.
 | Campi | 16px e 48px di altezza sul telefono (sotto i 16px l'iPhone ingrandisce la pagina). Classe `field-input`. Su ogni campo `inputMode` ed `enterKeyHint` adatti. |
 | Tocco | Almeno 44px. Se il pulsante deve restare piccolo da vedere, `tap-area` allarga solo la zona sensibile (non insieme a `truncate`, che la ritaglia). |
 | Colori | Solo variabili CSS (`--brand`, `--ok-soft`, `--ink-secondary`…): gli hex a mano non seguono tema scuro e accento. Eccezioni: dorsi dei libri e timbro. |
+| Testo bianco | Solo su `--brand-fill` (o `btn-brand`), mai su `--brand`: con gli accenti chiari non si legge. Testo nel colore dell'app: `--brand-soft-text`. Contrasto minimo 4,5:1. |
+| Tabelle | Sul telefono diventano schede: classe `admin-table`, pulsanti in `admin-actions` con etichetta visibile. Niente scorrimento di lato per arrivare a un pulsante. |
 | Raggi | `rounded-xl` campi e pulsanti, `rounded-2xl` riquadri, `rounded-full` chip. Le schede dal basso usano 28px. |
 | Barre | L'header si ritira scorrendo in giu' (`html[data-compact]`). Nessun pulsante fluttuante sopra il contenuto: per tornare in cima si ritocca la sezione attiva. |
 | Finestre | Il tasto Indietro le chiude: `useBackToClose`. Le foto si scelgono sempre con `PhotoPicker`, mai con il campo file del browser. |
@@ -26,6 +28,8 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Scansiona un codice | Il libro cade nell'anteprima | `ProponiView` |
 | Invia la proposta | Il libro salta nello zaino | `flyToBackpack` |
 | Richiedi | Timbro sulla copertina | `LoanStamp` |
+| Gestisci una richiesta (admin) | Timbro, poi la scheda esce di lato | `RequestCard` |
+| Segna un libro restituito | Il libro torna sullo scaffale della dock | `flyToShelf` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
 | Inclina il telefono | Il libro 3D lo segue (Android) | `Book3D` |
 

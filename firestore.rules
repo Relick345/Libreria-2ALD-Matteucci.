@@ -33,9 +33,8 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // Notifiche push gratuite (Web Push + Cloudflare Worker): le
-    // subscription vivono nel Worker (KV), NON in Firestore. Sul
-    // profilo resta solo notificheAttive (booleano, per la UI).
+    // Campo delle vecchie notifiche push, rimosse dall'app: i profili
+    // gia' creati possono averlo ancora, quindi resta ammesso.
     function validNotificationFields(data) {
       return !('notificheAttive' in data)
         || data.notificheAttive is bool;

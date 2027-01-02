@@ -33,6 +33,7 @@ import {
   resolveUser,
   toMillis,
   waitlistPosition,
+  scadenzaLabel,
 } from '../lib/utils';
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
@@ -67,18 +68,6 @@ const genreColor = (name) => {
   for (const ch of String(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
   return GENRE_COLORS[hash % GENRE_COLORS.length];
 };
-
-/** Scadenza in italiano leggibile: "scade domani", "scaduto da 2 giorni". */
-function scadenzaLabel(scadenza, now) {
-  const ms = toMillis(scadenza);
-  if (!ms) return '';
-  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  const giorni = Math.round((startOfDay(ms) - startOfDay(now)) / DAY_MS);
-  if (giorni < 0) return `scaduto da ${-giorni} ${plural(-giorni, 'giorno', 'giorni')}`;
-  if (giorni === 0) return ms <= now ? 'scaduto oggi' : 'scade oggi';
-  if (giorni === 1) return 'scade domani';
-  return `scade tra ${giorni} giorni`;
-}
 
 /** Versione breve per le card: "scade tra 2g", "scaduto da 3g". */
 function scadenzaBreve(scadenza, now) {
@@ -1182,6 +1171,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
           <div className="relative">
             <div
               ref={carouselRef}
+              tabIndex={0}
+              role="group"
+              aria-label="I più votati, scorri di lato"
               onScroll={updateCarouselButtons}
               className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-1.5 sm:pb-2 -mx-3 px-3 sm:mx-0 sm:px-0"
             >

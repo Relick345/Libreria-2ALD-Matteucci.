@@ -19,7 +19,7 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
 
   return (
     <div className={`inline-flex items-center ${size === 'xs' ? 'gap-1' : 'gap-1.5'}`}>
-      <div className="inline-flex items-center gap-0.5" aria-label={`Valutazione ${numeric.toLocaleString('it-IT')} su 5`}>
+      <div role="img" className="inline-flex items-center gap-0.5" aria-label={`Valutazione ${numeric.toLocaleString('it-IT')} su 5`}>
         {[1, 2, 3, 4, 5].map((i) => (
           <motion.span
             key={`${rounded}-${i}`}

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, HelpCircle, X } from 'lucide-react';
+import { useBackToClose } from '../hooks/useBackToClose';
 
 const ConfirmContext = createContext(null);
 
@@ -15,6 +16,8 @@ export function ConfirmProvider({ children }) {
     setDialog(null);
     if (resolve) resolve(result);
   }, []);
+
+  useBackToClose('conferma', Boolean(dialog), () => closeWith(dialog?.mode === 'prompt' ? null : false));
 
   const confirm = useCallback((opts) => {
     const config = typeof opts === 'string' ? { title: opts } : opts;
