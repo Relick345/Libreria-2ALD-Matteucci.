@@ -49,8 +49,8 @@ const SHELF_BOOKS = [
   { title: 'Dune', bg: '#B45309', fg: '#FFFBEB', w: 34, h: 88 },
   { title: 'Lo Hobbit', bg: '#166534', fg: '#F0FDF4', w: 32, h: 82 },
   { title: 'It', bg: '#1E293B', fg: '#F8FAFC', w: 26, h: 72 },
-  { title: 'Orgoglio e pregiudizio', bg: '#9D174D', fg: '#FDF2F8', w: 36, h: 92 },
-  { title: 'Il nome della rosa', bg: '#3730A3', fg: '#EEF2FF', w: 34, h: 86 },
+  { title: 'Emma', bg: '#9D174D', fg: '#FDF2F8', w: 36, h: 92 },
+  { title: 'Cuore', bg: '#3730A3', fg: '#EEF2FF', w: 34, h: 86 },
   { title: 'Harry Potter', bg: '#6D28D9', fg: '#F5F3FF', w: 32, h: 90 },
   { title: 'Moby Dick', bg: '#0F766E', fg: '#F0FDFA', w: 30, h: 76 },
 ];
@@ -184,27 +184,6 @@ export function AuthScreen({ pwa }) {
     <div className="relative min-h-[100dvh] flex flex-col items-center justify-center px-3.5 sm:px-4 py-4 sm:py-8 pt-safe pb-safe overflow-hidden">
       <div className="ambient-bg-canvas" aria-hidden="true" />
 
-      {/* Quick Theme Switcher top-right */}
-      <button
-        type="button"
-        onClick={toggleQuickTheme}
-        aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-3.5 sm:right-4 z-20 w-11 h-11 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={resolvedTheme}
-            initial={{ rotate: -40, scale: 0.6, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: 40, scale: 0.6, opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="flex items-center justify-center"
-          >
-            {resolvedTheme === 'dark' ? <Sun size={18} strokeWidth={1.85} /> : <Moon size={18} strokeWidth={1.85} />}
-          </motion.span>
-        </AnimatePresence>
-      </button>
-
       {/* Soft atmospheric background orbs */}
       <div
         aria-hidden="true"
@@ -223,6 +202,26 @@ export function AuthScreen({ pwa }) {
         transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
         className="relative z-10 w-full max-w-[400px] sm:max-w-[430px] lg:max-w-[880px]"
       >
+        {/* Tema: dentro il riquadro, cosi' non ne copre mai il bordo */}
+        <button
+          type="button"
+          onClick={toggleQuickTheme}
+          aria-label={resolvedTheme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+          className="absolute top-3 right-3 z-20 w-11 h-11 rounded-full surface-card flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] btn-press overflow-hidden"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={resolvedTheme}
+              initial={{ rotate: -40, scale: 0.6, opacity: 0 }}
+              animate={{ rotate: 0, scale: 1, opacity: 1 }}
+              exit={{ rotate: 40, scale: 0.6, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="flex items-center justify-center"
+            >
+              {resolvedTheme === 'dark' ? <Sun size={18} strokeWidth={1.85} /> : <Moon size={18} strokeWidth={1.85} />}
+            </motion.span>
+          </AnimatePresence>
+        </button>
         <div className="surface-card overflow-hidden backdrop-blur-md lg:grid lg:grid-cols-12">
           {/* Desktop Editorial Showcase Panel */}
           <aside
@@ -591,7 +590,7 @@ export function AuthScreen({ pwa }) {
               )}
 
               {mode !== 'reset' && (
-                <label className="flex items-center gap-2.5 min-h-[44px] -my-1 cursor-pointer select-none group">
+                <label className="flex items-center gap-2.5 min-h-[44px] -mt-1 mb-2 cursor-pointer select-none group">
                   <button
                     type="button"
                     role="checkbox"
