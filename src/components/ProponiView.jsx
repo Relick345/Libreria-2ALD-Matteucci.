@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Search, Check, AlertCircle, ScanBarcode, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,7 +11,7 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { PhotoPicker } from './PhotoPicker';
 import { useBackToClose } from '../hooks/useBackToClose';
 
-export function ProponiView() {
+export const ProponiView = memo(function ProponiView() {
   const { inviaProposta, books } = useLibrary();
   const reduceMotion = useReducedMotion();
 
@@ -442,4 +442,4 @@ export function ProponiView() {
       </AnimatePresence>
     </div>
   );
-}
+});

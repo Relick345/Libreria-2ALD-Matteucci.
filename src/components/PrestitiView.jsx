@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Backpack,
@@ -80,7 +80,7 @@ function CalendarReminder({ book }) {
   );
 }
 
-export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoCatalog }) {
+export const PrestitiView = memo(function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoCatalog }) {
   const {
     user,
     userData,
@@ -302,7 +302,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   viewport={{ once: true, margin: '-30px' }}
                   transition={{ type: 'spring', stiffness: 320, damping: 30 }}
                   onClick={() => onSelectBook(b.id)}
-                  className={`surface-card-interactive p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3.5 cursor-pointer group ${
+                  className={`surface-card-interactive draw-near [--near:307px] p-3 sm:p-4 flex flex-col gap-2.5 sm:gap-3.5 cursor-pointer group ${
                     scaduto
                       ? 'ring-2 ring-[var(--danger)]/60'
                       : scadePresto
@@ -836,4 +836,4 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
       )}
     </div>
   );
-}
+});

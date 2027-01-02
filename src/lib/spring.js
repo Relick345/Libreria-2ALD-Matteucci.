@@ -37,71 +37,116 @@ function solve({ stiffness, damping, mass = 1 }, from, to, v0) {
   };
 }
 
+const SCRUB_MS = 1000;
+const JELLY_MS = 45;
+
 /**
- * Un elemento mosso da una o piu' molle insieme.
- * `css(valori)` restituisce il transform; `rest` e' lo scarto sotto cui
- * la molla si considera ferma.
+ * Un elemento mosso da una molla.
+ *
+ * - `css(x, jelly)` restituisce il transform;
+ * - `rest` e' lo scarto sotto cui la molla si considera ferma;
+ * - `range` sono gli estremi che il dito puo' raggiungere;
+ * - `stretch(velocita')`, se c'e', allunga l'elemento mentre corre e lo
+ *   lascia tornare tondo quando frena, come una goccia.
  */
 export class SpringTrack {
-  constructor(el, css, config, values, rest) {
+  constructor(el, css, config, value, { rest = 0.1, range, stretch } = {}) {
     this.el = el;
     this.css = css;
     this.config = config;
     this.rest = rest;
+    this.range = range;
+    this.stretch = stretch;
     this.run = null;
-    this.set(values);
+    this.scrub = null;
+    this.set(value);
   }
 
-  /** Valori e velocita' in questo istante, anche a meta' animazione. */
+  /** Valore, velocita' e allungamento in questo istante, anche a meta' corsa. */
   now() {
-    if (!this.run) return { values: this.values, speeds: this.speeds };
-    const t = Math.min(this.run.anim.currentTime ?? 0, this.run.duration);
-    const s = this.run.curves.map((at) => at(t));
-    return { values: s.map((p) => p.x), speeds: s.map((p) => p.v) };
+    if (!this.run) return { x: this.x, v: this.v, jelly: 0 };
+    return this.run.at(Math.min(this.run.anim.currentTime ?? 0, this.run.duration));
   }
 
-  /** Va subito li' (dito che trascina, primo layout). */
-  set(values, speeds = values.map(() => 0)) {
-    this.values = values;
-    this.speeds = speeds;
-    this.target = values;
-    this.el.style.transform = this.css(values);
-    this.run?.anim.cancel();
-    this.run = null;
+  /** Va subito li' (primo layout, telefono ruotato). */
+  set(x) {
+    this.x = x;
+    this.v = 0;
+    this.target = x;
+    this.el.style.transform = this.css(x, 0);
+    this.release();
+  }
+
+  /**
+   * Segue il dito. Non scrive lo stile: sposta la testina di un'animazione
+   * in pausa, cosi' il browser non ricontrolla la pagina a ogni frame.
+   */
+  drag(x, v = 0) {
+    const [min, max] = this.range;
+    const clamped = Math.min(max, Math.max(min, x));
+    if (!this.scrub) {
+      const steps = 24;
+      const frames = Array.from({ length: steps + 1 }, (_, i) => ({
+        transform: this.css(min + ((max - min) * i) / steps, 0),
+      }));
+      const anim = this.el.animate(frames, { duration: SCRUB_MS, easing: 'linear', fill: 'both' });
+      anim.pause();
+      this.scrub = anim;
+      this.run?.anim.cancel();
+      this.run = null;
+    }
+    this.scrub.currentTime = ((clamped - min) / (max - min)) * SCRUB_MS;
+    this.x = clamped;
+    this.v = v;
+    this.target = null;
   }
 
   /** Molla verso `target`, partendo da dove si trova e con che velocita'. */
   to(target) {
-    if (target.every((v, i) => v === this.target[i]) && (this.run || this.speeds.every((v) => !v))) return;
-    const { values, speeds } = this.now();
-    const curves = target.map((to, i) => solve(this.config, values[i], to, speeds[i]));
+    if (target === this.target) return;
+    const start = this.now();
+    const curve = solve(this.config, start.x, target, start.v);
+    const at = (ms) => {
+      const { x, v } = curve(ms);
+      if (!this.stretch) return { x, v, jelly: 0 };
+      // Parte dall'allungamento di adesso: mai uno scatto di forma.
+      const old = Math.exp(-ms / JELLY_MS);
+      return { x, v, jelly: this.stretch(v) * (1 - old) + start.jelly * old };
+    };
     const frames = [];
     let duration = 0;
     for (; duration < 2000; duration += STEP) {
-      const points = curves.map((at) => at(duration));
-      frames.push({ transform: this.css(points.map((p) => p.x)) });
-      if (duration > 0 && points.every((p, i) => Math.abs(p.x - target[i]) < this.rest && Math.abs(p.v) < this.rest * 20)) break;
+      const { x, v, jelly } = at(duration);
+      frames.push({ transform: this.css(x, jelly) });
+      if (duration > 0 && Math.abs(x - target) < this.rest && Math.abs(v) < this.rest * 20) break;
     }
-    frames.push({ transform: this.css(target) });
+    frames.push({ transform: this.css(target, 0) });
     duration += STEP;
-    const previous = this.run?.anim;
-    this.el.style.transform = this.css(target);
+    const previous = [this.run?.anim, this.scrub];
+    this.el.style.transform = this.css(target, 0);
     const anim = this.el.animate(frames, { duration, easing: 'linear' });
-    previous?.cancel();
-    const run = { anim, curves, duration };
+    this.scrub = null;
+    const run = { anim, at, duration };
     this.run = run;
     this.target = target;
+    previous.forEach((a) => a?.cancel());
     anim.onfinish = () => {
       if (this.run !== run) return;
       this.run = null;
-      this.values = target;
-      this.speeds = target.map(() => 0);
+      this.x = target;
+      this.v = 0;
     };
   }
 
+  release() {
+    this.run?.anim.cancel();
+    this.scrub?.cancel();
+    this.run = null;
+    this.scrub = null;
+  }
+
   stop() {
-    const { values, speeds } = this.now();
-    this.set(values, speeds);
+    this.set(this.now().x);
   }
 }
 

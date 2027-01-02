@@ -5,6 +5,14 @@ import { SpringTrack, afterPaint, stepSpring } from '../lib/spring';
 const PILL_W = 56;
 const MOVE = { stiffness: 520, damping: 34, mass: 0.9 };
 const SHAPE = { stiffness: 420, damping: 26 };
+/* Gonfiandosi cresce in tutte e due le direzioni; allungandosi si assottiglia. */
+const PRESSED = 1.14;
+const MAX_STRETCH = 1.45;
+const swell = (s) => `scale(${s.toFixed(4)},${(s < PRESSED ? 1 + (s - 1) * 0.57 : 1.08 - (s - PRESSED) * 0.3).toFixed(4)})`;
+/* Correndo da una sezione all'altra il vetro si tira come una goccia. */
+const glide = (x, jelly) =>
+  `translate3d(${x.toFixed(2)}px,0,0) scale(${(1 + jelly).toFixed(4)},${(1 - jelly * 0.5).toFixed(4)})`;
+const stretchAt = (v) => Math.min(0.34, Math.abs(v) * 0.00013);
 const buzz = (ms) => {
   try { navigator.vibrate?.(ms); } catch { /* niente aptica */ }
 };
@@ -29,7 +37,8 @@ export function PopBadge({ value, tone, className = 'dock-badge' }) {
  * Per restare fluido anche sui telefoni lenti:
  * - le molle girano nella scheda grafica (SpringTrack), non in React;
  * - le misure si prendono una volta, quando il dito tocca;
- * - mentre si trascina si scrive una volta per frame, solo transform;
+ * - mentre si trascina si sposta la testina di un'animazione in pausa,
+ *   una volta per frame: la pagina sotto non viene toccata;
  * - la sezione nuova si costruisce dopo che il vetro e' gia' partito.
  */
 export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTab }) {
@@ -63,13 +72,13 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
     return { left, centers };
   };
   const moveTo = (center, instant = false) => {
-    const target = [center - PILL_W / 2];
+    const target = center - PILL_W / 2;
     if (instant || reduce) moveRef.current.set(target);
     else moveRef.current.to(target);
   };
-  const shapeTo = (sx, sy) => {
-    if (reduce) growRef.current.set([1, 1]);
-    else growRef.current.to([sx, sy]);
+  const shapeTo = (s) => {
+    if (reduce) growRef.current.set(1);
+    else growRef.current.to(s);
   };
   const backToActive = () => {
     const idx = tabs.findIndex((t) => t.id === activeRef.current);
@@ -78,14 +87,11 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
   };
 
   useLayoutEffect(() => {
-    moveRef.current = new SpringTrack(pillRef.current, ([x]) => `translate3d(${x.toFixed(2)}px,0,0)`, MOVE, [0], 0.1);
-    growRef.current = new SpringTrack(
-      shapeRef.current,
-      ([x, y]) => `scale(${x.toFixed(4)},${y.toFixed(4)})`,
-      SHAPE,
-      [1, 1],
-      0.002
-    );
+    moveRef.current = new SpringTrack(pillRef.current, glide, MOVE, 0, {
+      range: [-120, window.innerWidth + 120],
+      stretch: stretchAt,
+    });
+    growRef.current = new SpringTrack(shapeRef.current, swell, SHAPE, 1, { rest: 0.002, range: [0.8, 1.7] });
     return () => {
       cancelAnimationFrame(loopRef.current);
       moveRef.current.stop();
@@ -134,13 +140,10 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
     const x = d.x < min ? min + (d.x - min) * 0.35 : d.x > max ? max + (d.x - max) * 0.35 : d.x;
     // Stretch elastico proporzionale alla velocita' del dito.
     const speed = performance.now() - d.movedAt > 60 ? 0 : Math.abs(d.speed);
-    const stretch = Math.min(1.45, 1.14 + speed * 0.22);
-    const [sx, vx] = stepSpring(SHAPE, d.shape[0], d.shapeV[0], stretch, dt);
-    const [sy, vy] = stepSpring(SHAPE, d.shape[1], d.shapeV[1], stretch > 1.25 ? 1.02 : 1.08, dt);
-    d.shape = [sx, sy];
-    d.shapeV = [vx, vy];
-    moveRef.current.set([x + d.gap - PILL_W / 2], [speed ? d.speed * 1000 : 0]);
-    growRef.current.set(d.shape, d.shapeV);
+    const stretch = Math.min(MAX_STRETCH, PRESSED + speed * 0.22);
+    [d.shape, d.shapeV] = stepSpring(SHAPE, d.shape, d.shapeV, stretch, dt);
+    moveRef.current.drag(x + d.gap - PILL_W / 2, speed ? d.speed * 1000 : 0);
+    growRef.current.drag(d.shape, d.shapeV);
     loopRef.current = requestAnimationFrame(follow);
   };
 
@@ -157,7 +160,7 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
     // Come su iOS: alla pressione il vetro scivola sotto il dito e si
     // gonfia; se poi e' un tocco, il click cambia sezione e resta li'.
     moveTo(centers[idx]);
-    shapeTo(1.14, 1.08);
+    shapeTo(PRESSED);
   };
 
   const onPointerMove = (e) => {
@@ -170,9 +173,9 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
       try { dockRef.current.setPointerCapture(e.pointerId); } catch { /* capture non disponibile */ }
       const pos = moveRef.current.now();
       const shape = growRef.current.now();
-      d.gap = pos.values[0] + PILL_W / 2 - (e.clientX - d.left);
-      d.shape = shape.values;
-      d.shapeV = shape.speeds;
+      d.gap = pos.x + PILL_W / 2 - (e.clientX - d.left);
+      d.shape = shape.x;
+      d.shapeV = shape.v;
       d.frameT = performance.now();
       loopRef.current = requestAnimationFrame(follow);
     }
@@ -196,7 +199,7 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
     // Dito uscito dalla dock prima di trascinare: annulla la pressione.
     dragRef.current = null;
     setPressed(false);
-    shapeTo(1, 1);
+    shapeTo(1);
     backToActive();
   };
 
@@ -206,7 +209,7 @@ export const LiquidDock = memo(function LiquidDock({ tabs, activeTab, onChangeTa
     dragRef.current = null;
     cancelAnimationFrame(loopRef.current);
     setPressed(false);
-    shapeTo(1, 1);
+    shapeTo(1);
     if (cancelled) return backToActive();
     const target = tabs[d.preview];
     if (d.dragging) {

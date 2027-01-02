@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig, AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { MotionConfig, AnimatePresence } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
 import { isDemoMode } from './demo/isDemoMode';
@@ -16,6 +16,7 @@ import { ChaosEngine } from './components/ChaosEngine';
 import { AuthScreen } from './components/AuthScreen';
 import { EmailActionScreen, VerifyEmailScreen, takeEmailAction } from './components/EmailScreens';
 import { AppShell } from './components/AppShell';
+import { TabStack } from './components/TabStack';
 import { CatalogoView } from './components/CatalogoView';
 import { trackCoverClick } from './lib/coverFlight';
 import { rememberSeen } from './lib/recent';
@@ -41,6 +42,12 @@ const SguardoDivinoModal = lazy(() =>
 const openedFromEmail = isDemoMode() ? null : takeEmailAction();
 
 const TAB_ORDER = ['catalogo', 'prestiti', 'recensioni', 'proponi', 'admin', 'god'];
+// Sezioni della dock scaricate a parte, in ordine di uso.
+const TAB_CHUNKS = {
+  prestiti: () => import('./components/PrestitiView'),
+  recensioni: () => import('./components/SocialView'),
+  proponi: () => import('./components/ProponiView'),
+};
 const validTab = (t) => (TAB_ORDER.includes(t) ? t : null);
 const validBookId = (id) =>
   typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null;
@@ -62,24 +69,6 @@ function writeUrl({ tab, bookId }, { replace = false } = {}) {
   if (replace) window.history.replaceState(window.history.state, '', url);
   else window.history.pushState({ libreria: bookId ? 'book' : 'tab' }, '', url);
 }
-
-/* Cambio sezione. Il transform e' scritto per intero: cosi' motion lo
-   affida alla scheda grafica, e scorre anche mentre la pagina si monta. */
-const slide = (x, scale) => `translateX(${x}px) scale(${scale})`;
-const TAB_SLIDE = {
-  enter: (d) => ({ opacity: 0, transform: slide(d * 34, 0.995) }),
-  center: { opacity: 1, transform: slide(0, 1) },
-  exit: (d) => ({
-    opacity: 0,
-    transform: slide(d * -22, 0.995),
-    transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
-  }),
-};
-const TAB_FADE = {
-  enter: { opacity: 0 },
-  center: { opacity: 1 },
-  exit: { opacity: 0, transition: { duration: 0.14 } },
-};
 
 function TabFallback() {
   return (
@@ -105,7 +94,6 @@ function AppContent() {
   const [emailAction, setEmailAction] = useState(() => (openedFromEmail?.mode ? openedFromEmail : null));
   const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
-  const reduceMotion = useReducedMotion();
 
   // Link diretto: ?tab=prestiti&book=<id>, entrambi validati; le tab
   // admin/god restano comunque protette dai ruoli sotto.
@@ -150,19 +138,23 @@ function AppContent() {
   // Le altre schermate si scaricano a riposo, quando il service worker
   // e' pronto a salvarle: si aprono subito e funzionano anche offline.
   const signedIn = Boolean(user);
+  const [warmTabs, setWarmTabs] = useState([]);
   useEffect(() => {
     if (!signedIn) return undefined;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (import.meta.env.PROD) await navigator.serviceWorker?.ready;
+      // In navigazione privata non arriva mai: dopo un po' si va avanti.
+      if (import.meta.env.PROD) {
+        await Promise.race([navigator.serviceWorker?.ready, new Promise((r) => setTimeout(r, 2500))]);
+      }
       if (cancelled) return;
-      Promise.allSettled([
-        import('./components/BookDetailSheet'),
-        import('./components/PrestitiView'),
-        import('./components/SocialView'),
-        import('./components/ProponiView'),
-        import('./components/modals/ProfileModal'),
-      ]);
+      import('./components/BookDetailSheet').catch(() => {});
+      import('./components/modals/ProfileModal').catch(() => {});
+      const ids = Object.keys(TAB_CHUNKS);
+      const done = await Promise.allSettled(ids.map((id) => TAB_CHUNKS[id]()));
+      // Si preparano solo le sezioni arrivate: una mancante, costruita di
+      // nascosto, manderebbe in errore tutta l'app.
+      if (!cancelled) setWarmTabs([...ids.filter((_, i) => done[i].status === 'fulfilled'), 'catalogo']);
     }, 1500);
     return () => {
       cancelled = true;
@@ -223,6 +215,10 @@ function AppContent() {
     [showTab, touchActive]
   );
 
+  const goCatalog = useCallback(() => handleChangeTab('catalogo'), [handleChangeTab]);
+  const goLoans = useCallback(() => handleChangeTab('prestiti'), [handleChangeTab]);
+  const openRadar = useCallback(() => setRadarOpen(true), []);
+
   const openBook = useCallback((id, ids) => {
     if (!validBookId(id) || bookRef.current === id) return;
     if (!bookRef.current) setBrowseIds(Array.isArray(ids) ? ids : null);
@@ -252,6 +248,30 @@ function AppContent() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [showTab]);
+
+  const renderTab = (t) => {
+    switch (t) {
+      case 'prestiti':
+        return (
+          <PrestitiView
+            onSelectBook={openBook}
+            onOpenReview={setReviewBookId}
+            onOpenEditBook={setEditBookId}
+            onGoCatalog={goCatalog}
+          />
+        );
+      case 'recensioni':
+        return <SocialView onOpenReview={setReviewBookId} onReply={setReplyTarget} />;
+      case 'proponi':
+        return <ProponiView />;
+      case 'admin':
+        return isAdmin ? <AdminView onOpenEditBook={setEditBookId} onOpenSguardo={setSguardoUid} /> : null;
+      case 'god':
+        return isGod ? <OlimpoView onOpenRadar={openRadar} /> : null;
+      default:
+        return <CatalogoView onSelectBook={openBook} onGoLoans={goLoans} />;
+    }
+  };
 
   return (
     <>
@@ -319,56 +339,14 @@ function AppContent() {
                 onOpenProfile={() => setProfileOpen(true)}
                 pwa={pwa}
               >
-                {/* Le due sezioni stanno nella stessa cella: quella che esce non
-                    sposta quella che entra, e nessuno deve misurarle. */}
-                <div className="tab-stack">
-                <AnimatePresence initial={false} custom={tabDirection}>
-                  <motion.div
-                    key={effectiveTab}
-                    custom={tabDirection}
-                    variants={reduceMotion ? TAB_FADE : TAB_SLIDE}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.9 }}
-                    className="w-full will-change-transform"
-                  >
-                    {effectiveTab === 'catalogo' ? (
-                      <CatalogoView
-                        onSelectBook={openBook}
-                        onGoLoans={() => handleChangeTab('prestiti')}
-                      />
-                    ) : (
-                      <Suspense fallback={<TabFallback />}>
-                        {effectiveTab === 'prestiti' && (
-                          <PrestitiView
-                            onSelectBook={openBook}
-                            onOpenReview={(id) => setReviewBookId(id)}
-                            onOpenEditBook={(id) => setEditBookId(id)}
-                            onGoCatalog={() => handleChangeTab('catalogo')}
-                          />
-                        )}
-                        {effectiveTab === 'recensioni' && (
-                          <SocialView
-                            onOpenReview={(id) => setReviewBookId(id)}
-                            onReply={(target) => setReplyTarget(target)}
-                          />
-                        )}
-                        {effectiveTab === 'proponi' && <ProponiView />}
-                        {effectiveTab === 'admin' && isAdmin && (
-                          <AdminView
-                            onOpenEditBook={(id) => setEditBookId(id)}
-                            onOpenSguardo={(uid) => setSguardoUid(uid)}
-                          />
-                        )}
-                        {effectiveTab === 'god' && isGod && (
-                          <OlimpoView onOpenRadar={() => setRadarOpen(true)} />
-                        )}
-                      </Suspense>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-                </div>
+                <TabStack
+                  active={effectiveTab}
+                  direction={tabDirection}
+                  allowed={TAB_ORDER.filter((t) => (t !== 'admin' || isAdmin) && (t !== 'god' || isGod))}
+                  warm={warmTabs}
+                  render={renderTab}
+                  fallback={<TabFallback />}
+                />
               </AppShell>
 
               <InstallIOSModal

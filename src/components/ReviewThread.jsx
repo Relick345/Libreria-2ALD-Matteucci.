@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ThumbsUp, ThumbsDown, MessageSquare, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { formatShortDate, resolveUser } from '../lib/utils';
+import { isImageUrl, formatShortDate, resolveUser } from '../lib/utils';
 import { Avatar } from './Avatar';
 import { StarDisplay } from './StarRating';
 import { useConfirm } from './ConfirmDialog';
@@ -56,7 +56,7 @@ function CommentTree({ recensioneId, parentId = null, depth = 0, onReply }) {
                   </p>
                 )}
 
-                {c.gifUrl && (
+                {isImageUrl(c.gifUrl) && (
                   <img
                     src={c.gifUrl}
                     alt="GIF"
@@ -231,7 +231,7 @@ export function ReviewList({ bookReviews, onReply }) {
               </p>
             )}
 
-            {r.gifUrl && (
+            {isImageUrl(r.gifUrl) && (
               <img
                 src={r.gifUrl}
                 alt="GIF recensione"

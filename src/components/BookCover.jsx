@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
+import { isImageUrl } from '../lib/utils';
 
 /* Copertina fallback tipografica, leggibile a ogni dimensione.
    La tipografia scala con la larghezza reale della cover (container
@@ -105,7 +106,7 @@ export const BookCover = memo(function BookCover({
   }, [src]);
 
   const theme = coverTheme(title, author, genre);
-  const hasValidImg = Boolean(src && src.trim().length > 4 && !failed);
+  const hasValidImg = !failed && isImageUrl(src);
   const cleanTitle = (title || '').trim() || 'Senza titolo';
   const cleanAuthor = (author || '').trim();
 
@@ -199,7 +200,7 @@ export function BookAuraStage({
   }, [src]);
 
   const theme = coverTheme(title, author, genre);
-  const hasValidImg = Boolean(src && src.trim().length > 4 && !failed);
+  const hasValidImg = !failed && isImageUrl(src);
   const isHero = intensity === 'hero';
 
   return (

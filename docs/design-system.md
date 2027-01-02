@@ -33,7 +33,8 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Segna un libro restituito | Il libro torna sullo scaffale della dock | `flyToShelf` |
 | Confermi l'email | Timbro "Confermata" sulla tessera lettore | `EmailScreens` |
 | Scorri i più amati | I libri seguono il dito, uno per gesto | `ShelfHero` |
-| Premi la dock | Il vetro scivola sotto il dito e ingrandisce l'icona | `LiquidDock` |
+| Premi la dock | Il vetro scivola sotto il dito e ingrandisce l'icona; correndo si tira come una goccia | `LiquidDock` |
+| Apri una sezione | L'icona si anima a modo suo: il libro si sfoglia, lo zaino rimbalza, il cuore batte, il più gira | `dockBook`, `dockPack`, `dockBeat`, `dockSpin` |
 | Apri la ricerca | Gli ultimi libri aperti, pronti da riprendere | `.recent-books` |
 | Cambi ordine | Menu dell'app, mai quello del browser | `SortMenu` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
@@ -57,3 +58,7 @@ Un'animazione che scatta e' come se non ci fosse. Regole:
 - **Si disegna cio' che si vede.** Le card fuori schermo usano `content-visibility`; oltre le prime 8 nascono a gruppi nei momenti liberi (`useGradualCount`).
 - **Niente misure durante un gesto.** `getBoundingClientRect` si chiama quando il dito tocca, non a ogni movimento.
 - **Card con `memo` e valori semplici**: se cambia un libro si ridisegna quello.
+- **Niente sporge dallo schermo.** Un elemento che entra da destra, se sporge anche un istante, fa allargare tutta la pagina al telefono: la dock scende e risale. `main` taglia al bordo con `overflow-x: clip`.
+- **Le sezioni restano costruite** (`TabStack`, con `Activity` di React). Si preparano a riposo; al tocco devono solo comparire, e ricerca, filtri e bozze restano.
+- **Il dito sposta una testina.** Durante un trascinamento si muove `currentTime` di un'animazione in pausa (`SpringTrack.drag`): scrivere `style.transform` fa ricontrollare tutta la pagina a ogni fotogramma.
+- **Liste lunghe:** `.draw-near` sulle card, con l'altezza tipica in `--near`.
