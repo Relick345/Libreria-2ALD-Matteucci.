@@ -33,6 +33,8 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Segna un libro restituito | Il libro torna sullo scaffale della dock | `flyToShelf` |
 | Confermi l'email | Timbro "Confermata" sulla tessera lettore | `EmailScreens` |
 | Scorri i più amati | I libri seguono il dito, uno per gesto | `ShelfHero` |
+| Premi la dock | Il vetro scivola sotto il dito e ingrandisce l'icona | `LiquidDock` |
+| Apri la ricerca | Gli ultimi libri aperti, pronti da riprendere | `.recent-books` |
 | Cambi ordine | Menu dell'app, mai quello del browser | `SortMenu` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
 | Inclina il telefono | Il libro 3D lo segue (Android) | `Book3D` |
@@ -43,3 +45,15 @@ Solo `transform` e `opacity`. Con "riduci movimento" voli e corse spariscono e l
 
 - Circa 190 colori hex scritti nei componenti, i piu' in `OlimpoView` e `ChaosEngine`.
 - `src/index.css` e' cresciuto a strati ("giri"): piu' regole per la stessa classe, vince l'ultima.
+
+## Fluidita' sui telefoni
+
+Un'animazione che scatta e' come se non ci fosse. Regole:
+
+- **Molle nella scheda grafica.** Posizione e forma del vetro usano `SpringTrack` (`src/lib/spring.js`): la molla e' campionata prima in keyframe e non dipende da React. `animate(motionValue, ...)` gira invece in JavaScript: evitarlo per cio' che si muove mentre la pagina si monta.
+- **Prima il disegno, poi il lavoro.** `afterPaint` fa partire l'animazione e solo dopo costruisce la sezione nuova.
+- **Solo transform e opacity.** Mai animare ombre, sfocature, larghezze: si prepara lo stato finale in uno pseudo-elemento e si sfuma quello.
+- **Entrate in CSS** (`.card-enter`, `.status-pop`, `.stars-pop`) con le curve `--spring-pop` e `--spring-tap`, non un componente motion per card.
+- **Si disegna cio' che si vede.** Le card fuori schermo usano `content-visibility`; oltre le prime 8 nascono a gruppi nei momenti liberi (`useGradualCount`).
+- **Niente misure durante un gesto.** `getBoundingClientRect` si chiama quando il dito tocca, non a ogni movimento.
+- **Card con `memo` e valori semplici**: se cambia un libro si ridisegna quello.

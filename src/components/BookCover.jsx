@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 
 /* Copertina fallback tipografica, leggibile a ogni dimensione.
    La tipografia scala con la larghezza reale della cover (container
@@ -89,7 +89,7 @@ function coverTitleSizeCqw(title) {
   return `${Math.max(7.5, Math.round(size * 10) / 10)}cqw`;
 }
 
-export function BookCover({
+export const BookCover = memo(function BookCover({
   src,
   title,
   author,
@@ -178,7 +178,7 @@ export function BookCover({
       <span aria-hidden="true" className="book-cover-sheen" />
     </div>
   );
-}
+});
 
 export function BookAuraStage({
   src,

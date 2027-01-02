@@ -1281,6 +1281,23 @@ html.theme-animating *::after {
 }
 .heart-chip[aria-pressed='true']::before { background: #E11D48; }
 
+/* --- Visti di recente, sotto il campo di ricerca --- */
+.recent-books {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.75rem;
+  border-radius: 18px;
+  background: var(--bg-card-solid);
+  box-shadow: 0 0 0 1px var(--border-subtle), 0 18px 44px -12px rgba(15, 10, 40, 0.45);
+  transform-origin: 2rem 0;
+  animation: recentIn 180ms var(--ease-out);
+}
+@keyframes recentIn { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
+
 /* --- Menu "Ordina" --- */
 .sort-menu {
   position: absolute;
@@ -1323,6 +1340,7 @@ html.theme-animating *::after {
      proprieta' standard, altrimenti la build tiene solo la prima. */
   background: color-mix(in srgb, var(--bg-card-solid) 90%, transparent);
 }
+.dock-glass { transition: opacity 180ms ease; will-change: transform; }
 .dock-liquid-indicator {
   background-image: linear-gradient(135deg, #2E1065 0%, var(--brand-fill) 58%, var(--brand-fill-to) 100%);
   border: 1px solid rgba(255, 255, 255, 0.35);
@@ -1332,7 +1350,6 @@ html.theme-animating *::after {
     inset 1px 0 0 rgba(255, 255, 255, 0.18),
     inset -1px 0 0 rgba(255, 255, 255, 0.18),
     0 8px 18px -6px rgba(76, 29, 149, 0.65);
-  transition: opacity 180ms ease, box-shadow 180ms ease;
   will-change: transform;
 }
 /* Riflesso speculare superiore, come il bordo luce del liquid glass */
@@ -1345,14 +1362,26 @@ html.theme-animating *::after {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
   pointer-events: none;
 }
-.dock-liquid-indicator[data-pressed] {
+/* Vetro premuto: la luce piu' forte e' gia' pronta e sfuma sopra.
+   Animare l'ombra ridisegnerebbe il vetro a ogni frame. */
+.dock-liquid-indicator::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  opacity: 0;
+  transition: opacity 180ms ease;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -1px 0 rgba(251, 191, 36, 0.6),
-    inset 1px 0 0 rgba(255, 255, 255, 0.3),
-    inset -1px 0 0 rgba(255, 255, 255, 0.3),
-    0 12px 26px -6px rgba(76, 29, 149, 0.8);
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -2px 0 rgba(251, 191, 36, 0.4),
+    inset 2px 0 0 rgba(255, 255, 255, 0.18),
+    inset -2px 0 0 rgba(255, 255, 255, 0.18),
+    0 12px 26px -6px rgba(76, 29, 149, 0.6);
 }
+.dock-liquid[data-pressed] .dock-liquid-indicator::before { opacity: 1; }
+/* Il vetro ingrandisce l'icona che ha sotto, come una lente */
+.dock-lens { transition: transform 260ms var(--spring-tap); }
+.dock-liquid[data-pressed] [data-lit] .dock-lens { transform: scale(1.16); }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
@@ -1361,7 +1390,8 @@ html.theme-animating *::after {
   html.theme-animating *,
   html.theme-animating *::before,
   html.theme-animating *::after { transition: none !important; }
-  .dock-liquid-indicator { transition: none; }
+  .dock-glass, .dock-lens, .dock-liquid-indicator::before { transition: none; }
+  .dock-liquid[data-pressed] [data-lit] .dock-lens { transform: none; }
   .shelf-dot, .shelf-glow { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -1388,7 +1418,10 @@ html.theme-animating *::after {
 /* Un solo alone per card: il secondo blur sulla stessa immagine costa e non si vede. */
 @media (pointer: coarse) {
   .surface-card-interactive .book-aura-halo { display: none; }
-  .surface-card-interactive .book-aura-blur { will-change: auto; }
+  /* Niente strato a parte: la sfocatura si disegna una volta nella card,
+     invece di essere ricalcolata a ogni frame mentre si scorre. */
+  .book-aura-stage .book-aura-blur { will-change: auto; transform: scale(1.36); }
+  .book-aura-stage .book-aura-halo { will-change: auto; transform: scale(1.18); }
 }
 
 /* --- Libro 3D ---
@@ -1845,3 +1878,61 @@ h1[tabindex='-1']:focus-visible { outline: none; box-shadow: none; }
 .returned-stamp { left: 2px; right: auto; width: 64px; top: 50%; }
 .request-stamp { width: 172px; margin-left: -86px; }
 .request-stamp strong { white-space: nowrap; }
+
+/* ===== Leggerezza: animazioni in CSS, lavoro solo su cio' che si vede =====
+   Le curve sono molle vere (520/20 e 500/25) gia' campionate; dove
+   linear() manca resta una curva molto vicina. */
+:root {
+  --spring-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-tap: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-pop: linear(0, 0.104, 0.346, 0.629, 0.885, 1.073, 1.181, 1.216, 1.196, 1.146, 1.085, 1.029, 0.987, 0.962, 0.954, 0.957, 0.968, 0.981, 0.993, 1.002, 1.008, 1.01, 1.009, 1.007, 1);
+    --spring-tap: linear(0, 0.066, 0.223, 0.419, 0.617, 0.792, 0.93, 1.028, 1.088, 1.116, 1.119, 1.107, 1.086, 1.062, 1.039, 1.019, 1.004, 0.994, 0.988, 0.986, 0.986, 0.988, 0.991, 0.993, 1);
+  }
+}
+
+/* Cambio sezione: chi entra e chi esce, sovrapposti */
+.tab-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+.tab-stack > * { grid-area: 1 / 1; min-width: 0; }
+
+/* Il contenuto fuori dallo schermo non si calcola e non si disegna.
+   Sta dentro la card, cosi' l'ombra non viene tagliata. */
+.book-card-body { content-visibility: auto; contain-intrinsic-size: auto 387px; }
+/* Con il tasto "Mettiti in coda" la card e' piu' alta: dirlo prima evita
+   che la pagina si allunghi sotto il dito. */
+.book-card-body[data-queue] { contain-intrinsic-height: auto 452px; }
+@media (min-width: 640px) {
+  .book-card-body { contain-intrinsic-size: auto 540px; }
+  .book-card-body[data-queue] { contain-intrinsic-height: auto 588px; }
+}
+
+.card-enter { animation: cardEnter 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+@keyframes cardEnter { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+
+.status-pop { animation: statusPop 520ms var(--spring-pop) backwards; }
+@keyframes statusPop { from { opacity: 0; transform: scale(0.7); } }
+
+.badge-pop { animation: badgePop 520ms var(--spring-pop) backwards; }
+@keyframes badgePop { from { opacity: 0; transform: scale(1.35); } }
+
+.stars-pop > span { opacity: 0; }
+.stars-pop[data-seen] > span { opacity: 1; animation: starPop 520ms var(--spring-pop) backwards; }
+@keyframes starPop { from { opacity: 0; transform: scale(0.3) rotate(-24deg); } }
+
+.heart-beat { animation: heartBeat 320ms var(--ease-out); }
+@keyframes heartBeat { 33% { transform: scale(1.35); } 66% { transform: scale(0.92); } }
+.heart-particle { animation: heartSpark 450ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+@keyframes heartSpark { to { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
+
+/* Pressione a molla: `scale` a parte, non litiga con transform */
+.tap-spring, .tap-heart { transition: scale 420ms var(--spring-tap), transform 150ms var(--ease-out), filter 150ms ease, opacity 150ms ease, color 150ms ease; }
+.tap-spring:active:not(:disabled) { scale: 0.96; }
+.tap-heart:active { scale: 0.84; }
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-books, .card-enter, .status-pop, .badge-pop, .heart-beat, .stars-pop[data-seen] > span { animation: none; }
+  .stars-pop > span { opacity: 1; }
+  .tap-spring:active:not(:disabled), .tap-heart:active { scale: none; }
+}

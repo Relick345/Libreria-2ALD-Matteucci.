@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig, AnimatePresence, motion } from 'motion/react';
+import { MotionConfig, AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Toaster } from 'sonner';
 import { LibraryProvider, useLibrary } from './hooks/useLibrary';
 import { isDemoMode } from './demo/isDemoMode';
@@ -18,6 +18,7 @@ import { EmailActionScreen, VerifyEmailScreen, takeEmailAction } from './compone
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
 import { trackCoverClick } from './lib/coverFlight';
+import { rememberSeen } from './lib/recent';
 import { useBackToClose } from './hooks/useBackToClose';
 import { InstallIOSModal } from './components/modals/InstallIOSModal';
 
@@ -62,6 +63,24 @@ function writeUrl({ tab, bookId }, { replace = false } = {}) {
   else window.history.pushState({ libreria: bookId ? 'book' : 'tab' }, '', url);
 }
 
+/* Cambio sezione. Il transform e' scritto per intero: cosi' motion lo
+   affida alla scheda grafica, e scorre anche mentre la pagina si monta. */
+const slide = (x, scale) => `translateX(${x}px) scale(${scale})`;
+const TAB_SLIDE = {
+  enter: (d) => ({ opacity: 0, transform: slide(d * 34, 0.995) }),
+  center: { opacity: 1, transform: slide(0, 1) },
+  exit: (d) => ({
+    opacity: 0,
+    transform: slide(d * -22, 0.995),
+    transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
+  }),
+};
+const TAB_FADE = {
+  enter: { opacity: 0 },
+  center: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: 0.14 } },
+};
+
 function TabFallback() {
   return (
     <div role="status" aria-label="Caricamento sezione" className="space-y-3 sm:space-y-5">
@@ -82,9 +101,11 @@ function TabFallback() {
 
 function AppContent() {
   const { authReady, user, isAdmin, isGod, isLoaded, touchActive, pendingVerification } = useLibrary();
+  const uid = user?.uid;
   const [emailAction, setEmailAction] = useState(() => (openedFromEmail?.mode ? openedFromEmail : null));
   const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
+  const reduceMotion = useReducedMotion();
 
   // Link diretto: ?tab=prestiti&book=<id>, entrambi validati; le tab
   // admin/god restano comunque protette dai ruoli sotto.
@@ -208,7 +229,8 @@ function AppContent() {
     writeUrl({ tab: tabRef.current, bookId: id }, { replace: Boolean(bookRef.current) });
     bookRef.current = id;
     setSelectedBookId(id);
-  }, []);
+    if (uid) rememberSeen(uid, id);
+  }, [uid]);
 
   const closeBook = useCallback(() => {
     if (!bookRef.current) return;
@@ -297,20 +319,14 @@ function AppContent() {
                 onOpenProfile={() => setProfileOpen(true)}
                 pwa={pwa}
               >
-                <AnimatePresence mode="popLayout" initial={false} custom={tabDirection}>
+                {/* Le due sezioni stanno nella stessa cella: quella che esce non
+                    sposta quella che entra, e nessuno deve misurarle. */}
+                <div className="tab-stack">
+                <AnimatePresence initial={false} custom={tabDirection}>
                   <motion.div
                     key={effectiveTab}
                     custom={tabDirection}
-                    variants={{
-                      enter: (d) => ({ opacity: 0, x: d * 34, scale: 0.995 }),
-                      center: { opacity: 1, x: 0, scale: 1 },
-                      exit: (d) => ({
-                        opacity: 0,
-                        x: d * -22,
-                        scale: 0.995,
-                        transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] },
-                      }),
-                    }}
+                    variants={reduceMotion ? TAB_FADE : TAB_SLIDE}
                     initial="enter"
                     animate="center"
                     exit="exit"
@@ -352,6 +368,7 @@ function AppContent() {
                     )}
                   </motion.div>
                 </AnimatePresence>
+                </div>
               </AppShell>
 
               <InstallIOSModal

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Star } from 'lucide-react';
 import { motion } from 'motion/react';
+import { whenSeen } from '../lib/inView';
+
+const voteFormat = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
   const numeric = Number(rating) || 0;
@@ -19,26 +22,25 @@ export function StarDisplay({ rating = 0, count = null, size = 'sm' }) {
 
   return (
     <div className={`inline-flex items-center ${size === 'xs' ? 'gap-1' : 'gap-1.5'}`}>
-      <div role="img" className="inline-flex items-center gap-0.5" aria-label={`Valutazione ${numeric.toLocaleString('it-IT')} su 5`}>
+      <div
+        key={rounded}
+        ref={whenSeen}
+        role="img"
+        className="stars-pop inline-flex items-center gap-0.5"
+        aria-label={`Valutazione ${numeric.toLocaleString('it-IT')} su 5`}
+      >
         {[1, 2, 3, 4, 5].map((i) => (
-          <motion.span
-            key={`${rounded}-${i}`}
-            initial={{ scale: 0.3, opacity: 0, rotate: -24 }}
-            whileInView={{ scale: 1, opacity: 1, rotate: 0 }}
-            viewport={{ once: true, margin: '-20px' }}
-            transition={{ type: 'spring', stiffness: 520, damping: 20, delay: i * 0.045 }}
-            className="inline-flex"
-          >
+          <span key={i} style={{ animationDelay: `${i * 45}ms` }} className="inline-flex">
             <Star
               size={iconSize}
               strokeWidth={1.75}
               className={i <= rounded ? 'text-[#D97706] fill-[#F59E0B]' : 'text-[var(--ink-muted)] opacity-35'}
             />
-          </motion.span>
+          </span>
         ))}
       </div>
       <span className={`${textCls} font-semibold text-[var(--ink-primary)] tabular-nums`}>
-        {new Intl.NumberFormat('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1}).format(numeric)}
+        {voteFormat.format(numeric)}
       </span>
       {count !== null && (
         <span className={`${textCls} text-[var(--ink-muted)] tabular-nums`}>({count})</span>

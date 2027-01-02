@@ -14,6 +14,7 @@ import {
   Palette,
   MailCheck,
   KeyRound,
+  LogOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
@@ -30,6 +31,7 @@ export function ProfileModal({ open, onClose, pwa }) {
     openPasswordSetup,
     linkGoogleAccount,
     wishlist,
+    logout,
   } = useLibrary();
   const { themeMode, setThemeMode, accent, setAccent } = useTheme();
   const [nome, setNome] = useState('');
@@ -362,6 +364,20 @@ export function ProfileModal({ open, onClose, pwa }) {
               className="flex-1 py-2.5 rounded-xl font-semibold text-sm btn-brand disabled:opacity-60"
             >
               {saving ? 'Salvataggio...' : 'Salva profilo'}
+            </button>
+          </div>
+
+          <div className="border-t border-[var(--border-subtle)] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                logout();
+              }}
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-sm font-bold btn-press"
+            >
+              <LogOut size={16} strokeWidth={2} aria-hidden="true" />
+              Esci dall&apos;account
             </button>
           </div>
         </form>

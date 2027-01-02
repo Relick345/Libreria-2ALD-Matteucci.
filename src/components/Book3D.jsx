@@ -143,19 +143,22 @@ export function Book3D({
     return () => window.removeEventListener('deviceorientation', onTilt);
   }, [reduce, rotateX, rotateY]);
 
+  const boxRef = useRef(null); // misurato una volta per gesto
   const tilt = (e) => {
     if (reduce || open) return;
-    const r = e.currentTarget.getBoundingClientRect();
+    const r = (boxRef.current ??= e.currentTarget.getBoundingClientRect());
     rotateY.set(((e.clientX - r.left) / r.width - 0.5) * 64);
     rotateX.set(((e.clientY - r.top) / r.height - 0.5) * -26);
   };
   const rest = () => {
+    boxRef.current = null;
     if (reduce) return;
     rotateY.set(open ? 0 : REST_Y);
     rotateX.set(open ? 0 : REST_X);
   };
   const toggle = () => {
     const next = !open;
+    boxRef.current = null;
     if (next) {
       // Aperto e' largo il doppio: sul telefono riempie lo schermo, sul PC
       // cresce quanto basta a leggere e sposta il testo accanto.

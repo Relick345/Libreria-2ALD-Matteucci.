@@ -73,6 +73,7 @@ import {
   isRestituzione,
   restituzioneInAttesa,
 } from '../lib/utils';
+import { forgetSeen } from '../lib/recent';
 
 export const LibraryContext = createContext(null);
 
@@ -207,6 +208,28 @@ async function cachedProfileUid(fbUser) {
 }
 
 const LAST_ACTIVE_EVERY_MS = 5 * 60_000;
+
+/**
+ * Da uno snapshot alla lista, riusando gli oggetti dei documenti che non
+ * sono cambiati: se un compagno tocca un libro si ridisegna quello solo.
+ */
+function docsReader(read = (d) => ({ id: d.id, ...d.data() })) {
+  let kept = new Map();
+  return (snap) => {
+    const changed = new Set(snap.docChanges().map((c) => c.doc.id));
+    const next = new Map();
+    for (const d of snap.docs) {
+      next.set(d.id, (!changed.has(d.id) && kept.get(d.id)) || read(d));
+    }
+    kept = next;
+    return [...next.values()];
+  };
+}
+
+/** Nei momenti liberi, mai mentre un'animazione e' in corso. */
+const whenIdle = (fn) =>
+  window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 800);
+
 const lastTouch = { uid: null, at: 0 };
 function touchLastActive(uid) {
   if (lastTouch.uid === uid && Date.now() - lastTouch.at < LAST_ACTIVE_EVERY_MS) return;
@@ -217,6 +240,16 @@ function touchLastActive(uid) {
 
 const PASSWORD_REQUIRED_KEY = (uid) => `libreria_password_required_${uid}`;
 const PASSWORD_SNOOZE_KEY = (uid) => `libreria_password_snooze_${uid}`;
+
+/** Involucri fissi che chiamano sempre l'ultima versione di ogni azione. */
+function useStableActions(latest) {
+  const ref = useRef(latest);
+  ref.current = latest;
+  const [stable] = useState(() =>
+    Object.fromEntries(Object.keys(latest).map((name) => [name, (...args) => ref.current[name](...args)]))
+  );
+  return stable;
+}
 
 export function LibraryProvider({ children }) {
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
@@ -546,16 +579,21 @@ export function LibraryProvider({ children }) {
         )
       );
 
+      const readBooks = docsReader((d) => {
+        const data = d.data();
+        return { id: d.id, ...data, autore: cleanAuthor(data.autore) };
+      });
+      const readReviews = docsReader();
+      const readComments = docsReader();
+      const readUsers = docsReader();
+      const readRequests = docsReader();
+      const readMine = docsReader();
+
       unsubs.push(
         onSnapshot(
           collection(db, 'libri'),
           (snap) => {
-            setBooks(
-              snap.docs.map((d) => {
-                const data = d.data();
-                return { id: d.id, ...data, autore: cleanAuthor(data.autore) };
-              })
-            );
+            setBooks(readBooks(snap));
             setBooksLoaded(true);
             setDataError(null);
           },
@@ -569,10 +607,7 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           collection(db, 'recensioni'),
           (snap) => {
-            const list = snap.docs
-              .map((d) => ({ id: d.id, ...d.data() }))
-              .sort((a, b) => toMillis(b.data) - toMillis(a.data));
-            setReviews(list);
+            setReviews(readReviews(snap).sort((a, b) => toMillis(b.data) - toMillis(a.data)));
           },
           () => {}
         )
@@ -582,10 +617,7 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           collection(db, 'commenti'),
           (snap) => {
-            const list = snap.docs
-              .map((d) => ({ id: d.id, ...d.data() }))
-              .sort((a, b) => toMillis(a.data) - toMillis(b.data));
-            setComments(list);
+            setComments(readComments(snap).sort((a, b) => toMillis(a.data) - toMillis(b.data)));
           },
           () => {}
         )
@@ -595,7 +627,7 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           collection(db, 'utenti'),
           (snap) => {
-            const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            const all = readUsers(snap);
             aliasesRef.current = new Map(all.filter((u) => u.alias_di).map((u) => [u.id, u.alias_di]));
             setRawUsers(all);
           },
@@ -608,7 +640,7 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           query(collection(db, 'richieste'), where('stato', 'in', ['in_attesa', 'in_coda'])),
           (snap) => {
-            const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            const all = readRequests(snap);
             setRequests(all.filter((r) => r.stato === 'in_attesa'));
             setWaitlist(all.filter((r) => r.stato === 'in_coda'));
           },
@@ -623,11 +655,7 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           query(collection(db, 'richieste'), where('richiedente_uid', '==', profileUid)),
           (snap) => {
-            setMyRequests(
-              snap.docs
-                .map((d) => ({ id: d.id, ...d.data() }))
-                .sort((a, b) => toMillis(b.data) - toMillis(a.data))
-            );
+            setMyRequests(readMine(snap).sort((a, b) => toMillis(b.data) - toMillis(a.data)));
           },
           () => {}
         )
@@ -722,7 +750,7 @@ export function LibraryProvider({ children }) {
   }, [users]);
 
   const touchActive = useCallback(() => {
-    if (user) touchLastActive(user.uid);
+    if (user) whenIdle(() => auth.currentUser && touchLastActive(user.uid));
   }, [user]);
 
   // --- AUTH ACTIONS ---
@@ -1273,7 +1301,12 @@ export function LibraryProvider({ children }) {
 
   const logout = async () => {
     if (user) {
-      await updateDoc(doc(db, 'utenti', user.uid), { lastActive: null }).catch(() => {});
+      // Senza rete la scrittura non risponde mai: si esce comunque.
+      await Promise.race([
+        updateDoc(doc(db, 'utenti', user.uid), { lastActive: null }).catch(() => {}),
+        new Promise((done) => setTimeout(done, 1500)),
+      ]);
+      forgetSeen(user.uid);
     }
     lastTouch.uid = null;
     setPasswordSetup(null);
@@ -2304,41 +2337,12 @@ export function LibraryProvider({ children }) {
 
   const isDeviceBanned = !isGod && (userData.bloccato === true || bannedDevices.includes(deviceId));
 
-  const value = {
-    authReady,
-    user,
-    userData,
-    isLoaded: isLoaded && booksLoaded,
-    dataError,
-    myRequests,
-    isAdmin,
-    isGod,
-    books,
-    requests,
-    waitlist,
-    users,
-    usersMap,
-    reviews,
-    comments,
-    allarmi,
-    serverState,
-    bannedDevices,
-    serverBlockReason,
-    isDeviceBanned,
-    wishlist,
+  // Le azioni restano sempre gli stessi oggetti: chi le usa non si
+  // ridisegna solo perche' e' cambiato un dato che non mostra.
+  const actions = useStableActions({
     toggleWishlist,
-    isOffline,
-    now,
-    chaosEvent,
     setChaosEvent,
     touchActive,
-    // account unico per email: metodi collegati allo stesso uid
-    authMethods,
-    hasGoogleProvider,
-    hasPasswordProvider,
-    pendingGoogleLink,
-    passwordSetup,
-    // actions
     login,
     register,
     loginWithGoogle,
@@ -2348,7 +2352,6 @@ export function LibraryProvider({ children }) {
     snoozePasswordSetup,
     linkGoogleAccount,
     resetPassword,
-    pendingVerification,
     changeAccountEmail,
     openPasswordSetup,
     correggiEmailProfilo,
@@ -2356,7 +2359,6 @@ export function LibraryProvider({ children }) {
     enterVerified,
     resendPendingVerification,
     changePendingEmail,
-    authPrefill,
     logout,
     saveProfile,
     richiediPrestito,
@@ -2393,7 +2395,79 @@ export function LibraryProvider({ children }) {
     miracoloApprovazione,
     amnistiaGenerale,
     apocalisse,
-  };
+  });
+
+  const value = useMemo(
+    () => ({
+      authReady,
+      user,
+      userData,
+      isLoaded: isLoaded && booksLoaded,
+      dataError,
+      myRequests,
+      isAdmin,
+      isGod,
+      books,
+      requests,
+      waitlist,
+      users,
+      usersMap,
+      serverBlockReason,
+      reviews,
+      comments,
+      allarmi,
+      serverState,
+      bannedDevices,
+      isDeviceBanned,
+      wishlist,
+      isOffline,
+      now,
+      chaosEvent,
+      authMethods,
+      hasGoogleProvider,
+      hasPasswordProvider,
+      pendingGoogleLink,
+      passwordSetup,
+      pendingVerification,
+      authPrefill,
+      ...actions,
+    }),
+    [
+      authReady,
+      user,
+      userData,
+      isLoaded,
+      dataError,
+      myRequests,
+      isAdmin,
+      isGod,
+      books,
+      requests,
+      waitlist,
+      users,
+      usersMap,
+      serverBlockReason,
+      reviews,
+      comments,
+      allarmi,
+      serverState,
+      bannedDevices,
+      isDeviceBanned,
+      wishlist,
+      isOffline,
+      now,
+      chaosEvent,
+      authMethods,
+      hasGoogleProvider,
+      hasPasswordProvider,
+      pendingGoogleLink,
+      passwordSetup,
+      pendingVerification,
+      authPrefill,
+      booksLoaded,
+      actions,
+    ]
+  );
 
   return (
     <LibraryContext.Provider value={value}>
