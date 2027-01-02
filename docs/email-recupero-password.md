@@ -33,11 +33,13 @@ esistente e collega Google allo stesso profilo. Chi si iscrive con
 Google viene invitato a impostare anche una password sullo stesso
 account.
 
-> Nota: questa impostazione vale per i nuovi accessi. I duplicati già
-> esistenti vanno uniti dall'app (Pannello Admin → "Profili duplicati")
-> e poi l'account duplicato va eliminato in
-> **Authentication → Users** (controlla l'uid mostrato in Admin prima
-> di eliminare: deve restare quello del profilo principale).
+> Nota: se due accessi con la stessa email esistono già, l'app li porta
+> allo stesso profilo (campo `alias_di`, vedi [sicurezza.md](sicurezza.md)).
+> I profili doppi si uniscono da Admin → "Profili duplicati".
+> Se con Google appare "Google non ci dice la tua email confermata",
+> dopo aver salvato l'impostazione elimina in **Authentication → Users**
+> solo la riga Google **senza email**: il profilo e i libri restano, e al
+> prossimo accesso Google si collega all'account giusto.
 
 ---
 

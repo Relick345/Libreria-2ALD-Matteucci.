@@ -47,7 +47,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       // invece di aspettare il controllo periodico del browser.
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          registration.update().catch(() => {});
+          registration?.update().catch(() => {});
         }
       });
     })

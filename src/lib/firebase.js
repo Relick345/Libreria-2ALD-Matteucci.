@@ -7,9 +7,11 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithCredential,
+  connectAuthEmulator,
   linkWithPopup,
   linkWithCredential,
-  getAdditionalUserInfo,
+  updatePassword,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -26,6 +28,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   setDoc,
   addDoc,
   updateDoc,
@@ -35,9 +38,11 @@ import {
   where,
   serverTimestamp,
   arrayUnion,
+  arrayRemove,
   getDocs,
   runTransaction,
   writeBatch,
+  connectFirestoreEmulator,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -49,10 +54,16 @@ const firebaseConfig = {
   appId: '1:974015964601:web:a093dd4ccbb815c2df0268',
 };
 
+// Solo per le prove in locale (VITE_EMULATOR=1): accessi e database
+// finti. Nella build normale questo ramo non esiste.
+const EMULATOR = import.meta.env.VITE_EMULATOR === '1';
+if (EMULATOR) firebaseConfig.projectId = 'demo-libreria';
+
 const app = initializeApp(firebaseConfig);
 export { app };
 export const auth = getAuth(app);
 auth.languageCode = 'it';
+if (EMULATOR) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 
 // Rispetta "Ricordami su questo dispositivo": senza la spunta la
 // sessione finisce alla chiusura del browser, anche dopo un ricaricamento.
@@ -76,6 +87,13 @@ try {
   dbInstance = getFirestore(app);
 }
 export const db = dbInstance;
+if (EMULATOR) connectFirestoreEmulator(db, '127.0.0.1', 8088);
+
+// Nell'emulatore il popup di Google non c'e': si entra con un account
+// finto scelto dal test in window.__googleFinto.
+const popupOAccountFinto = EMULATOR
+  ? () => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify(window.__googleFinto)))
+  : signInWithPopup;
 
 export {
   GoogleAuthProvider,
@@ -83,10 +101,10 @@ export {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInWithPopup,
+  popupOAccountFinto as signInWithPopup,
   linkWithPopup,
   linkWithCredential,
-  getAdditionalUserInfo,
+  updatePassword,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -97,6 +115,7 @@ export {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   setDoc,
   addDoc,
   updateDoc,
@@ -106,6 +125,7 @@ export {
   where,
   serverTimestamp,
   arrayUnion,
+  arrayRemove,
   getDocs,
   runTransaction,
   writeBatch,
