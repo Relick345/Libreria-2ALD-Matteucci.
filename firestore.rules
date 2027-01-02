@@ -24,6 +24,14 @@ service cloud.firestore {
       return signedIn() && request.auth.token.get('email_verified', false) == true;
     }
 
+    // Dentro la libreria: email confermata, oppure un profilo nato prima
+    // che la conferma fosse obbligatoria. Chi e' confermato non costa
+    // letture in piu'.
+    function membro() {
+      return verified()
+        || (signedIn() && exists(/databases/$(database)/documents/utenti/$(request.auth.uid)));
+    }
+
     function tokenEmail() {
       return request.auth.token.get('email', '').lower();
     }
@@ -94,7 +102,7 @@ service cloud.firestore {
     // ---------- SISTEMA ----------
 
     match /sistema/{docId} {
-      allow read: if signedIn() && (docId != 'sicurezza' || isAdmin());
+      allow read: if membro() && (docId != 'sicurezza' || isAdmin());
       allow write: if isGod()
         || (docId == 'blacklist' && request.method != 'delete' && isAdmin()
             && request.resource.data.keys().hasOnly(['devices'])
@@ -138,9 +146,11 @@ service cloud.firestore {
     }
 
     match /utenti/{userId} {
-      allow read: if signedIn();
+      allow get: if signedIn() && (request.auth.uid == userId || membro());
+      allow list: if membro();
 
-      allow create: if signedIn() && request.auth.uid == userId
+      // Il profilo nasce solo dopo la conferma dell'email.
+      allow create: if verified() && request.auth.uid == userId
         && profiloNuovo(request.resource.data, userId);
 
       allow update: if
@@ -171,7 +181,7 @@ service cloud.firestore {
     // ---------- LIBRI ----------
 
     match /libri/{libroId} {
-      allow read: if signedIn() && isServerOn();
+      allow read: if membro() && isServerOn();
       allow write: if isAdmin();
     }
 
@@ -217,7 +227,7 @@ service cloud.firestore {
     }
 
     match /recensioni/{recId} {
-      allow read: if signedIn() && isServerOn();
+      allow read: if membro() && isServerOn();
       allow create: if isAdmin() || (attivo()
         // Una recensione per libro: l'ID e' obbligato.
         && recId == 'recensione_' + mioUid() + '_' + request.resource.data.libroId
@@ -233,7 +243,7 @@ service cloud.firestore {
     }
 
     match /commenti/{commentoId} {
-      allow read: if signedIn() && isServerOn();
+      allow read: if membro() && isServerOn();
       allow create: if isAdmin() || (attivo()
         && request.resource.data.keys().hasOnly(['recensioneId', 'parentId', 'uid', 'nomeUtente', 'avatar',
              'badgeUtente', 'testo', 'gifUrl', 'fotoUrl', 'data', 'upvotes', 'downvotes'])
@@ -286,7 +296,7 @@ service cloud.firestore {
     }
 
     match /richieste/{richiestaId} {
-      allow read: if signedIn() && isServerOn();
+      allow read: if membro() && isServerOn();
       allow create: if isAdmin() || (attivo() && richiestaValida(richiestaId, request.resource.data));
       // Una richiesta gia' decisa si puo' rifare; decidere spetta all'admin.
       allow update: if isAdmin()
