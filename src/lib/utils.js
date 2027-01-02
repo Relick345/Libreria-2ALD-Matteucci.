@@ -401,7 +401,7 @@ export async function verifyEmailRealDomain(email) {
 
 export function validateRegistrationInput(nome, email) {
   validateEmailAddress(email);
-  const cleanNome = (nome || '').trim();
+  const cleanNome = cleanDisplayName(nome);
   if (!cleanNome || cleanNome.length < 2) {
     throw new Error('Inserisci il tuo nome e cognome.');
   }
@@ -1013,6 +1013,30 @@ export async function fetchBookSynopsis(book = {}, signal) {
 /*               volte_admin, notificheAttive, metodi_accesso         */
 /* ------------------------------------------------------------------ */
 
+/** Nome mostrabile: niente caratteri invisibili o di controllo, 40 al massimo. */
+export function cleanDisplayName(nome) {
+  const pulito = String(nome || '')
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .replace(/\p{C}/gu, '')
+    .trim();
+  return [...pulito].slice(0, 40).join('').trim();
+}
+
+/** Documento utenti di un secondo accesso: rimanda al profilo vero. */
+export function aliasProfile(profileUid, { email, nome }) {
+  return {
+    alias_di: profileUid,
+    email,
+    nome,
+    ruolo: 'utente',
+    volte_admin: 0,
+    libri_letti: [],
+    badge: null,
+    avatar: null,
+  };
+}
+
 export const ROLE_RANK = { utente: 0, admin: 1, god: 2 };
 
 export function roleRank(ruolo) {
@@ -1139,7 +1163,7 @@ function isDeterministicReview(review) {
  * - libri_letti unione, ruolo massimo, badge/avatar del principale
  *   (o del duplicato se il principale non li ha), volte_admin massimo,
  *   notificheAttive OR, metodi_accesso unione;
- * - il documento utente duplicato viene eliminato per ultimo.
+ * - il documento utente duplicato diventa per ultimo un rimando.
  */
 export function buildDuplicateMergePlan({
   users = [],
@@ -1148,6 +1172,7 @@ export function buildDuplicateMergePlan({
   reviews = [],
   comments = [],
   primaryUid,
+  aliases = [],
 } = {}) {
   const primary = (users || []).find((u) => u.id === primaryUid);
   if (!primary) throw new Error('Profilo principale non trovato nel gruppo duplicati.');
@@ -1351,9 +1376,15 @@ export function buildDuplicateMergePlan({
   });
   pushUpdate('utenti', primaryUid, mergedProfile);
 
-  // --- Documenti duplicati eliminati per ultimi ---
-  for (const dup of duplicates) {
-    operations.push({ type: 'delete', collection: 'utenti', id: dup.id });
+  // --- Per ultimi: i duplicati (e chi gia' rimandava a loro) diventano
+  // rimandi al principale, cosi' nessun accesso resta senza profilo ---
+  for (const dup of [...duplicates, ...aliases]) {
+    operations.push({
+      type: 'set',
+      collection: 'utenti',
+      id: dup.id,
+      data: aliasProfile(primaryUid, { email, nome: primaryName }),
+    });
   }
 
   return { primary, duplicates, mergedProfile, operations, summary };

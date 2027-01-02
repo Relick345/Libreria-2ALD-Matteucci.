@@ -12,7 +12,7 @@ import {
   signInWithPopup,
   linkWithPopup,
   linkWithCredential,
-  getAdditionalUserInfo,
+  updatePassword,
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -23,6 +23,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   setDoc,
   addDoc,
   updateDoc,
@@ -32,6 +33,7 @@ import {
   where,
   serverTimestamp,
   arrayUnion,
+  arrayRemove,
   getDocs,
   runTransaction,
   writeBatch,
@@ -40,7 +42,10 @@ import {
   DAY_MS,
   normalizeText,
   normalizeEmail,
+  aliasProfile,
   buildDuplicateMergePlan,
+  cleanDisplayName,
+  roleRank,
   sortedWaitlistForBook,
   toMillis,
   compressImage,
@@ -79,6 +84,101 @@ function providerIdsOf(fbUser) {
   return (fbUser?.providerData || []).map((p) => p.providerId).filter(Boolean);
 }
 
+/** Email dell'account (con certe impostazioni Firebase sta solo nel provider). */
+function emailOf(fbUser) {
+  return normalizeEmail(fbUser?.email || (fbUser?.providerData || []).find((p) => p.email)?.email);
+}
+
+/**
+ * Utente visto dall'app: uid e' quello del PROFILO. Di solito coincide
+ * con l'uid di accesso; se due accessi hanno la stessa email, entrambi
+ * puntano allo stesso profilo (campo alias_di).
+ */
+function sessionUserOf(fbUser, profileUid) {
+  return {
+    uid: profileUid,
+    authUid: fbUser.uid,
+    email: emailOf(fbUser),
+    displayName: fbUser.displayName,
+    photoURL: fbUser.photoURL,
+    emailVerified: fbUser.emailVerified,
+    providerData: fbUser.providerData,
+  };
+}
+
+const appError = (code, message) => Object.assign(new Error(message), { code });
+
+/**
+ * Trova il profilo di chi accede, senza crearne: il proprio, quello a
+ * cui si e' collegati, oppure quello con la stessa email nato da un
+ * altro accesso (e allora li collega). Ritorna null se non ne esiste.
+ * Il collegamento per email vale solo con email confermata: altrimenti
+ * basterebbe registrarsi con l'email di un altro per prenderne il posto.
+ */
+async function findProfile(fbUser) {
+  const ownRef = doc(db, 'utenti', fbUser.uid);
+  const own = await getDoc(ownRef);
+  const ownData = own.exists() ? own.data() : null;
+  if (ownData && !ownData.alias_di) return { uid: fbUser.uid, data: ownData, isAlias: false };
+
+  const email = emailOf(fbUser);
+  let target = null;
+  if (ownData?.alias_di) {
+    const snap = await getDoc(doc(db, 'utenti', ownData.alias_di));
+    if (snap.exists() && !snap.data().alias_di) target = snap;
+  }
+  const alreadyLinked = Boolean(target);
+  if (!target && email) {
+    const snap = await getDocs(query(collection(db, 'utenti'), where('email', '==', email)));
+    target =
+      snap.docs
+        .filter((d) => d.id !== fbUser.uid && !d.data().alias_di)
+        .sort(
+          (a, b) =>
+            roleRank(b.data().ruolo) - roleRank(a.data().ruolo) ||
+            (b.data().libri_letti?.length || 0) - (a.data().libri_letti?.length || 0)
+        )[0] || null;
+  }
+  if (!target) return null;
+
+  const verified = fbUser.emailVerified || (!fbUser.email && providerIdsOf(fbUser).includes('google.com'));
+  if (!verified) {
+    throw appError(
+      'libreria/conferma-email',
+      'Hai già un profilo con questa email. Per sicurezza conferma che è tua: ti abbiamo mandato un’email, apri il link e poi accedi di nuovo. Oppure entra subito con Google.'
+    );
+  }
+  if (!alreadyLinked) {
+    // Le regole leggono l'email confermata dal token: che sia fresco.
+    await fbUser.getIdToken(true);
+    await setDoc(ownRef, aliasProfile(target.id, { email, nome: target.data().nome || 'Lettore' }));
+  }
+  return { uid: target.id, data: target.data(), isAlias: true };
+}
+
+/** Uid del profilo gia' noto su questo dispositivo: apre subito, anche offline. */
+async function cachedProfileUid(fbUser) {
+  try {
+    const snap = await getDocFromCache(doc(db, 'utenti', fbUser.uid));
+    return snap.exists() ? snap.data().alias_di || fbUser.uid : null;
+  } catch {
+    return null;
+  }
+}
+
+const isNetworkError = (err) =>
+  ['unavailable', 'deadline-exceeded', 'auth/network-request-failed'].includes(err?.code) ||
+  /offline/i.test(err?.message || '');
+
+const LAST_ACTIVE_EVERY_MS = 5 * 60_000;
+const lastTouch = { uid: null, at: 0 };
+function touchLastActive(uid) {
+  if (lastTouch.uid === uid && Date.now() - lastTouch.at < LAST_ACTIVE_EVERY_MS) return;
+  lastTouch.uid = uid;
+  lastTouch.at = Date.now();
+  updateDoc(doc(db, 'utenti', uid), { lastActive: serverTimestamp() }).catch(() => {});
+}
+
 const PASSWORD_REQUIRED_KEY = (uid) => `libreria_password_required_${uid}`;
 const PASSWORD_SNOOZE_KEY = (uid) => `libreria_password_snooze_${uid}`;
 
@@ -91,7 +191,7 @@ const PASSWORD_SNOOZE_KEY = (uid) => `libreria_password_snooze_${uid}`;
  * La password non viene mai salvata ne' registrata: va solo a
  * linkWithCredential e il campo viene svuotato.
  */
-function PasswordSetupOverlay({ email, required, onSubmit, onLater, onLogout }) {
+function PasswordSetupOverlay({ email, required, lost, onSubmit, onLater, onLogout }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
@@ -134,7 +234,9 @@ function PasswordSetupOverlay({ email, required, onSubmit, onLater, onLogout }) 
         </h2>
         <p className="text-sm text-[var(--ink-secondary)] mt-1.5 leading-relaxed">
           Sei entrato con Google come <strong className="text-[var(--ink-primary)]">{email}</strong>.
-          {required
+          {lost
+            ? ' Entrando con Google la vecchia password è stata tolta, perché quell’email non era mai stata confermata. Rimettila: può essere la stessa di prima.'
+            : required
             ? ' Per completare l’iscrizione scegli anche una password: così potrai accedere allo stesso account sia con Google sia con email e password, senza creare doppioni.'
             : ' Aggiungi una password per poter accedere allo stesso account anche con email e password, non solo con Google.'}
         </p>
@@ -258,6 +360,10 @@ export function LibraryProvider({ children }) {
   // Evita che lo snapshot profilo proponga la password come facoltativa
   // mentre loginWithGoogle sta ancora decidendo se e' richiesta.
   const authFlowInProgressRef = useRef(false);
+  const startSessionRef = useRef(() => {});
+  const sessionAuthUidRef = useRef(null);
+  // Accessi collegati (uid accesso -> uid profilo), nascosti dagli elenchi.
+  const aliasesRef = useRef(new Map());
 
   const [wishlist, setWishlist] = useState(loadWishlist);
   const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
@@ -277,7 +383,7 @@ export function LibraryProvider({ children }) {
    * password richiesta; esistenti = proposta discreta (rinviabile,
    * poi silenzio per 7 giorni su questo dispositivo).
    */
-  const maybePromptPasswordSetup = useCallback((fbUser, { isNewUser = false } = {}) => {
+  const maybePromptPasswordSetup = useCallback((fbUser, { isNewUser = false, lost = false } = {}) => {
     if (!fbUser) return;
     const methods = providerIdsOf(fbUser);
     if (!methods.includes('google.com') || methods.includes('password')) {
@@ -288,14 +394,16 @@ export function LibraryProvider({ children }) {
     try {
       if (isNewUser) localStorage.setItem(PASSWORD_REQUIRED_KEY(fbUser.uid), '1');
       if (localStorage.getItem(PASSWORD_REQUIRED_KEY(fbUser.uid)) === '1') required = true;
-      if (!required) {
+      if (!required && !lost) {
         const snoozeUntil = Number(localStorage.getItem(PASSWORD_SNOOZE_KEY(fbUser.uid)) || 0);
         if (snoozeUntil > Date.now()) return;
       }
     } catch {
       // storage non disponibile: si propone comunque
     }
-    setPasswordSetup({ email: normalizeEmail(fbUser.email), required });
+    const email = normalizeEmail(fbUser.email);
+    // Lo snapshot del profilo arriva dopo: non deve perdere il motivo.
+    setPasswordSetup((prev) => ({ email, required, lost: lost || (prev?.email === email && prev.lost === true) }));
   }, []);
 
   // Live clock every 60s for loan countdowns (la granularita' mostrata
@@ -352,56 +460,104 @@ export function LibraryProvider({ children }) {
       }
     };
 
-    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+    let authRun = 0;
+
+    const endSession = () => {
       clearSubs();
-      setUser(fbUser);
-      setAuthMethods(providerIdsOf(fbUser));
-      if (!fbUser) setPasswordSetup(null);
+      sessionAuthUidRef.current = null;
+      isLoadedRef.current = false;
+      setUser(null);
+      setAuthMethods([]);
+      setPasswordSetup(null);
       setIsLoaded(false);
       setBooksLoaded(false);
       setDataError(null);
       setMyRequests([]);
-      isLoadedRef.current = false;
+      setUserData({ libri_letti: [], badge: null, volte_admin: 0, ruolo: 'utente' });
+      setBooks([]);
+      setRequests([]);
+      setWaitlist([]);
+      setUsers([]);
+      setReviews([]);
+      setComments([]);
+      setAllarmi([]);
+      setServerState({ attivo: true, last_force_reload: null });
+      setBannedDevices([]);
+      setAuthReady(true);
+    };
 
+    // Il profilo aperto non c'e' piu': unito a un altro (si passa a
+    // quello, senza uscire) oppure eliminato da un admin.
+    const reopenProfile = async (fbUser) => {
+      try {
+        const found = await findProfile(fbUser);
+        if (sessionAuthUidRef.current !== fbUser.uid) return;
+        if (found) {
+          startSession(fbUser, found.uid);
+          return;
+        }
+        toast.error("Il tuo account è stato rimosso dall'amministratore.");
+      } catch (err) {
+        if (isNetworkError(err)) return;
+        toast.error(err.message);
+      }
+      signOut(auth).catch(() => {});
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      authRun += 1;
+      const run = authRun;
       if (!fbUser) {
-        setUserData({ libri_letti: [], badge: null, volte_admin: 0, ruolo: 'utente' });
-        setBooks([]);
-        setRequests([]);
-        setWaitlist([]);
-        setUsers([]);
-        setReviews([]);
-        setComments([]);
-        setAllarmi([]);
-        setServerState({ attivo: true, last_force_reload: null });
-        setBannedDevices([]);
-        setAuthReady(true);
+        endSession();
         return;
       }
+      // Durante un accesso decide la funzione di accesso: l'app si apre
+      // solo a profilo trovato, mai "dentro e poi fuori".
+      if (authFlowInProgressRef.current || sessionAuthUidRef.current === fbUser.uid) return;
+      let profileUid = await cachedProfileUid(fbUser);
+      if (!profileUid) {
+        try {
+          profileUid = (await findProfile(fbUser))?.uid || null;
+        } catch (err) {
+          if (isNetworkError(err)) profileUid = fbUser.uid;
+        }
+      }
+      if (run !== authRun || authFlowInProgressRef.current) return;
+      if (profileUid) startSession(fbUser, profileUid);
+      else endSession(); // nessun profilo: schermata di accesso, senza disconnettere le altre schede
+    });
 
+    function startSession(fbUser, profileUid) {
+      clearSubs();
+      sessionAuthUidRef.current = fbUser.uid;
+      isLoadedRef.current = false;
+      setUser(sessionUserOf(fbUser, profileUid));
+      setAuthMethods(providerIdsOf(fbUser));
+      setIsLoaded(false);
+      setBooksLoaded(false);
+      setDataError(null);
+      setMyRequests([]);
       setAuthReady(true);
 
-      const userRef = doc(db, 'utenti', fbUser.uid);
-      updateDoc(userRef, { lastActive: serverTimestamp() }).catch(() => {});
+      const userRef = doc(db, 'utenti', profileUid);
 
+      // "Visto di recente": al massimo una scrittura ogni 5 minuti. Ogni
+      // scrittura qui viene riletta da tutti i collegati.
       const handleVisibility = () => {
-        if (document.visibilityState === 'visible') {
-          updateDoc(userRef, { lastActive: serverTimestamp() }).catch(() => {});
-        }
+        if (document.visibilityState === 'visible') touchLastActive(profileUid);
       };
-      const handlePageHide = () => {
-        updateDoc(userRef, { lastActive: null }).catch(() => {});
-      };
+      handleVisibility();
       document.addEventListener('visibilitychange', handleVisibility);
-      window.addEventListener('pagehide', handlePageHide);
-      cleanupLifecycle = () => {
-        document.removeEventListener('visibilitychange', handleVisibility);
-        window.removeEventListener('pagehide', handlePageHide);
-      };
+      cleanupLifecycle = () => document.removeEventListener('visibilitychange', handleVisibility);
 
       unsubs.push(
         onSnapshot(userRef, (snap) => {
           if (snap.exists()) {
             const data = snap.data();
+            if (data.alias_di && data.alias_di !== profileUid && profileUid === fbUser.uid) {
+              startSession(fbUser, data.alias_di);
+              return;
+            }
             setUserData({
               ...data,
               libri_letti: Array.isArray(data.libri_letti) ? data.libri_letti : [],
@@ -412,12 +568,12 @@ export function LibraryProvider({ children }) {
             // password, proponi/richiedi di impostarla (stesso uid,
             // niente secondo account). Durante un login in corso decide
             // la funzione di login, che sa se l'account e' nuovo.
-            if (!authFlowInProgressRef.current) maybePromptPasswordSetup(fbUser);
-          } else if (isLoadedRef.current) {
-            signOut(auth).catch(() => {});
-            toast.error("Il tuo account è stato rimosso dall'amministratore.");
+            if (!authFlowInProgressRef.current && profileUid === fbUser.uid) maybePromptPasswordSetup(fbUser);
+          } else if (!snap.metadata.fromCache) {
+            reopenProfile(fbUser);
           }
-        })
+        },
+        () => {})
       );
 
       unsubs.push(
@@ -494,30 +650,22 @@ export function LibraryProvider({ children }) {
         onSnapshot(
           collection(db, 'utenti'),
           (snap) => {
-            setUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+            const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            aliasesRef.current = new Map(all.filter((u) => u.alias_di).map((u) => [u.id, u.alias_di]));
+            setUsers(all.filter((u) => !u.alias_di));
           },
           () => {}
         )
       );
 
+      // Richieste da approvare e coda: un solo ascolto per entrambe.
       unsubs.push(
         onSnapshot(
-          query(collection(db, 'richieste'), where('stato', '==', 'in_attesa')),
+          query(collection(db, 'richieste'), where('stato', 'in', ['in_attesa', 'in_coda'])),
           (snap) => {
-            setRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-          },
-          () => {}
-        )
-      );
-
-      // Coda per i libri in prestito: documenti separati dalle richieste
-      // di prestito (tipo 'coda', stato 'in_coda'), cosi' l'admin non li vede
-      // tra le richieste da approvare e i dati esistenti non cambiano.
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'richieste'), where('stato', '==', 'in_coda')),
-          (snap) => {
-            setWaitlist(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+            const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            setRequests(all.filter((r) => r.stato === 'in_attesa'));
+            setWaitlist(all.filter((r) => r.stato === 'in_coda'));
           },
           () => {}
         )
@@ -528,25 +676,13 @@ export function LibraryProvider({ children }) {
       // richiedente_uid, nessun indice composto richiesto.
       unsubs.push(
         onSnapshot(
-          query(collection(db, 'richieste'), where('richiedente_uid', '==', fbUser.uid)),
+          query(collection(db, 'richieste'), where('richiedente_uid', '==', profileUid)),
           (snap) => {
             setMyRequests(
               snap.docs
                 .map((d) => ({ id: d.id, ...d.data() }))
                 .sort((a, b) => toMillis(b.data) - toMillis(a.data))
             );
-          },
-          () => {}
-        )
-      );
-
-      unsubs.push(
-        onSnapshot(
-          doc(db, 'sistema', 'sicurezza'),
-          (snap) => {
-            if (snap.exists()) {
-              setAllarmi(snap.data().log || []);
-            }
           },
           () => {}
         )
@@ -563,7 +699,7 @@ export function LibraryProvider({ children }) {
             const age = Date.now() - tsMs;
             if (age < 15_000 && tsMs !== lastChaosTimestampRef.current) {
               const targets = data.targets || ['all'];
-              if (targets.includes('all') || targets.includes(fbUser.uid)) {
+              if (targets.includes('all') || targets.includes(profileUid)) {
                 lastChaosTimestampRef.current = tsMs;
                 setChaosEvent({
                   id: tsMs,
@@ -576,13 +712,24 @@ export function LibraryProvider({ children }) {
           () => {}
         )
       );
-    });
+    }
+    startSessionRef.current = startSession;
 
     return () => {
       clearSubs();
       unsubAuth();
     };
   }, []);
+
+  // Registro di sicurezza: lo legge solo chi lo vede (admin).
+  useEffect(() => {
+    if (!user?.uid || !isAdmin) return undefined;
+    return onSnapshot(
+      doc(db, 'sistema', 'sicurezza'),
+      (snap) => setAllarmi(snap.exists() ? snap.data().log || [] : []),
+      () => {}
+    );
+  }, [user?.uid, isAdmin]);
 
   const usersMap = useMemo(() => {
     const map = new Map();
@@ -592,28 +739,15 @@ export function LibraryProvider({ children }) {
     return map;
   }, [users]);
 
-  // lastActive serve a sapere "visto di recente": una scrittura ogni
-  // cambio tab era spreco Firestore. Massimo 1 scrittura ogni 5 minuti
-  // per utente (il ref si azzera al cambio account).
-  const lastTouchRef = useRef({ uid: null, at: 0 });
   const touchActive = useCallback(() => {
-    if (!user) return;
-    const nowMs = Date.now();
-    if (lastTouchRef.current.uid === user.uid && nowMs - lastTouchRef.current.at < 5 * 60_000) {
-      return;
-    }
-    lastTouchRef.current = { uid: user.uid, at: nowMs };
-    updateDoc(doc(db, 'utenti', user.uid), { lastActive: serverTimestamp() }).catch(() => {});
+    if (user) touchLastActive(user.uid);
   }, [user]);
 
   // --- AUTH ACTIONS ---
-  // Account UNICO per email: Google e email+password devono stare sullo
-  // stesso uid Firebase (provider collegati), cosi' esiste un solo
-  // profilo utenti/{uid}. Prerequisito lato console (azione admin):
-  // Firebase Console > Authentication > Settings > User account linking
-  // = "Link accounts that use the same email" (un account per email).
-  // Senza, Firebase puo' creare due uid diversi per la stessa email
-  // (uno Google, uno password) e nascono i profili duplicati.
+  // Un profilo solo per email. Firebase tiene un accesso per email
+  // (Authentication > Settings > User account linking: "Link accounts
+  // that use the same email"); se comunque esistono due accessi con la
+  // stessa email, findProfile li porta allo stesso profilo.
   const applyAuthPersistence = async (rememberMe = true) => {
     try {
       localStorage.setItem('libreria_remember_me', rememberMe ? 'true' : 'false');
@@ -626,79 +760,101 @@ export function LibraryProvider({ children }) {
     ).catch(() => {});
   };
 
-  /**
-   * Profilo utenti/{uid} idempotente: se esiste, aggiorna solo campi
-   * "di sessione" (deviceId, lastActive, avatar mancante, metodi) senza
-   * MAI azzerare ruolo/libri_letti/badge esistenti; se non esiste lo
-   * crea in transazione (login ripetuti o concorrenti non duplicano).
-   * Se un ALTRO uid ha gia' un profilo con la stessa email normalizzata
-   * lancia { code: 'libreria/email-duplicata' }: meglio fermarsi e
-   * usare il metodo di accesso esistente (o unire da Admin) che creare
-   * il secondo profilo.
-   */
-  const ensureUserProfile = async (fbUser, { nome = '', avatar = null } = {}) => {
-    const email = normalizeEmail(fbUser.email);
-    const docRef = doc(db, 'utenti', fbUser.uid);
-    const existingSnap = await getDoc(docRef);
-    const metodi = providerIdsOf(fbUser);
-
-    if (existingSnap.exists()) {
-      const existing = existingSnap.data();
-      const updates = { deviceId, lastActive: serverTimestamp(), metodi_accesso: metodi };
-      if (!existing.avatar && (avatar || fbUser.photoURL)) {
-        updates.avatar = avatar || fbUser.photoURL;
-      }
-      await updateDoc(docRef, updates).catch(() => {});
-      if (email && existing.email !== email) {
-        // Normalizza l'email salvata (scrittura separata: se le regole
-        // la negano, il resto dell'accesso non si blocca).
-        await updateDoc(docRef, { email }).catch(() => {});
-      }
-      return { created: false, profile: existing };
+  /** Un accesso alla volta: finche' dura, la sessione la apre solo lui. */
+  const withAuthFlow = async (fn) => {
+    authFlowInProgressRef.current = true;
+    try {
+      return await fn();
+    } finally {
+      authFlowInProgressRef.current = false;
     }
+  };
 
-    if (email) {
-      const dupSnap = await getDocs(
-        query(collection(db, 'utenti'), where('email', '==', email))
-      ).catch(() => null);
-      let otherUid = null;
-      dupSnap?.forEach((d) => {
-        if (d.id !== fbUser.uid) otherUid = d.id;
-      });
-      if (otherUid) {
-        const err = new Error(
-          'Esiste già un profilo con questa email, creato con un altro metodo di accesso. ' +
-            'Accedi con quel metodo (Google oppure email e password): è lo stesso account, ' +
-            'non serve crearne un secondo. Se non riesci, chiedi a un admin di unire i profili.'
-        );
-        err.code = 'libreria/email-duplicata';
-        throw err;
-      }
-    }
-
-    const cleanNome =
-      (nome || fbUser.displayName || '').trim() ||
-      (email.split('@')[0] || 'Lettore').replace(/[._-]+/g, ' ').trim() ||
+  /** Nome libero: con un omonimo aggiunge l'inizio dell'email. */
+  const freeDisplayName = async (fbUser, nome) => {
+    const email = emailOf(fbUser);
+    const base =
+      cleanDisplayName(nome || fbUser.displayName) ||
+      cleanDisplayName((email.split('@')[0] || '').replace(/[._-]+/g, ' ')) ||
       'Lettore';
-    let created = false;
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(docRef);
-      if (snap.exists()) return; // creato nel frattempo: idempotente
-      created = true;
-      tx.set(docRef, {
-        nome: cleanNome,
-        email,
-        ruolo: 'utente',
-        volte_admin: 0,
-        libri_letti: [],
-        badge: null,
-        avatar: avatar || fbUser.photoURL || null,
-        metodi_accesso: metodi,
-        lastActive: serverTimestamp(),
-        deviceId,
-      });
-    });
-    return { created, profile: null };
+    try {
+      const clash = await getDocs(query(collection(db, 'utenti'), where('nome', '==', base)));
+      if (clash.docs.some((d) => d.id !== fbUser.uid && !d.data().alias_di)) {
+        return cleanDisplayName(`${base.slice(0, 32)} (${(email || fbUser.uid).slice(0, 4)})`);
+      }
+    } catch {
+      // controllo facoltativo: un omonimo non blocca l'accesso
+    }
+    return base;
+  };
+
+  /**
+   * Ultimo passo di ogni accesso: trova (o crea) il profilo e SOLO
+   * allora apre l'app. Non elimina mai l'accesso Firebase e non azzera
+   * mai un profilo esistente. Se fallisce si torna alla schermata di
+   * accesso, che mostra il motivo.
+   */
+  const openSession = async (fbUser, { nome = '' } = {}) => {
+    try {
+      const metodi = providerIdsOf(fbUser);
+      let found = await findProfile(fbUser);
+      const created = !found;
+      if (!found) {
+        const email = emailOf(fbUser);
+        const profile = {
+          nome: await freeDisplayName(fbUser, nome),
+          email,
+          ruolo: 'utente',
+          volte_admin: 0,
+          libri_letti: [],
+          badge: null,
+          avatar: fbUser.photoURL || null,
+          metodi_accesso: metodi,
+          lastActive: serverTimestamp(),
+          deviceId,
+        };
+        const ref = doc(db, 'utenti', fbUser.uid);
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (snap.exists() && !snap.data().alias_di) return; // creato nel frattempo
+          tx.set(ref, profile);
+        });
+        found = { uid: fbUser.uid, data: profile, isAlias: false };
+      } else {
+        const old = found.data;
+        const known = Array.isArray(old.metodi_accesso) ? old.metodi_accesso : [];
+        const merged = found.isAlias ? [...new Set([...known, ...metodi])] : metodi;
+        const updates = {};
+        if (old.deviceId !== deviceId) updates.deviceId = deviceId;
+        if (known.slice().sort().join() !== merged.slice().sort().join()) updates.metodi_accesso = merged;
+        if (!old.avatar && fbUser.photoURL) updates.avatar = fbUser.photoURL;
+        if (fbUser.email && old.email !== normalizeEmail(fbUser.email)) updates.email = normalizeEmail(fbUser.email);
+        if (Object.keys(updates).length > 0) {
+          updateDoc(doc(db, 'utenti', found.uid), updates).catch(() => {});
+        }
+      }
+      // Google toglie la password a un'email mai confermata: va detto.
+      const passwordLost =
+        !created &&
+        !found.isAlias &&
+        !metodi.includes('password') &&
+        (found.data.metodi_accesso || []).includes('password');
+      startSessionRef.current(fbUser, found.uid);
+      return { ...found, created, passwordLost };
+    } catch (err) {
+      if (err.code === 'libreria/conferma-email') await sendEmailVerification(fbUser).catch(() => {});
+      await signOut(auth).catch(() => {});
+      if (err.code === 'permission-denied' && !fbUser.email) {
+        throw new Error(
+          'Google non ci dice la tua email confermata, quindi non possiamo aprire il tuo profilo. Entra con email e password e avvisa chi gestisce la libreria.'
+        );
+      }
+      if (err.code === 'permission-denied') {
+        throw new Error('Accesso riuscito, ma il database ha rifiutato il profilo. Avvisa chi gestisce la libreria.');
+      }
+      if (isNetworkError(err)) throw new Error('Connessione assente o lenta: riprova tra poco.');
+      throw err;
+    }
   };
 
   const syncAuthMethods = async (fbUser) => {
@@ -709,240 +865,172 @@ export function LibraryProvider({ children }) {
     }
     const metodi = providerIdsOf(auth.currentUser || fbUser);
     setAuthMethods(metodi);
-    if (auth.currentUser) {
-      await updateDoc(doc(db, 'utenti', auth.currentUser.uid), {
+    if (auth.currentUser && user) {
+      setUser(sessionUserOf(auth.currentUser, user.uid));
+      await updateDoc(doc(db, 'utenti', user.uid), {
         metodi_accesso: metodi,
       }).catch(() => {});
     }
     return metodi;
   };
 
-  const login = async (email, password, rememberMe = true) => {
-    const cleanEmail = normalizeEmail(email);
-    try {
+  const WRONG_LOGIN = ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/user-not-found', 'auth/wrong-password'];
+
+  const login = (email, password, rememberMe = true) =>
+    withAuthFlow(async () => {
       await applyAuthPersistence(rememberMe);
-      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-      const docRef = doc(db, 'utenti', cred.user.uid);
-      const docSnap = await getDoc(docRef);
-      if (!docSnap.exists()) {
-        await cred.user.delete();
-        throw new Error("Il tuo account era stato rimosso. L'email è ora sbloccata: puoi registrarti di nuovo.");
+      let cred;
+      try {
+        cred = await signInWithEmailAndPassword(auth, normalizeEmail(email), password);
+      } catch (error) {
+        if (WRONG_LOGIN.includes(error.code)) {
+          throw new Error(
+            'Email o password non corretti. Se ti sei iscritto con Google, usa "Continua con Google": da lì puoi impostare anche una password.'
+          );
+        }
+        if (error.code === 'auth/invalid-email') throw new Error("Il formato dell'email non è valido.");
+        if (error.code === 'auth/too-many-requests') {
+          throw new Error('Troppi tentativi falliti. Riprova tra qualche minuto.');
+        }
+        if (error.code === 'auth/user-disabled') throw new Error('Questo account è stato disattivato.');
+        if (isNetworkError(error)) throw new Error('Connessione assente o lenta: riprova tra poco.');
+        throw error;
       }
-      await ensureUserProfile(cred.user);
-    } catch (error) {
-      if (['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(error.code)) {
-        throw new Error(
-          'Email o password non corretti. Se ti sei iscritto con Google, usa "Continua con Google": da lì potrai impostare anche una password per questo stesso account.'
-        );
-      }
-      if (error.code === 'auth/invalid-email') {
-        throw new Error("Il formato dell'email non è valido.");
-      }
-      if (error.code === 'auth/too-many-requests') {
-        throw new Error('Troppi tentativi falliti. Riprova tra qualche minuto.');
-      }
-      throw error;
-    }
-  };
+      await openSession(cred.user);
+    });
 
   const register = async (nome, email, password, rememberMe = true) => {
     validateRegistrationInput(nome, email);
     const cleanEmail = normalizeEmail(await verifyEmailRealDomain(email));
-    const cleanNome = nome.trim();
+    const cleanNome = cleanDisplayName(nome);
 
-    await applyAuthPersistence(rememberMe);
-
-    let cred;
-    try {
-      cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-    } catch (createErr) {
-      if (createErr.code === 'auth/email-already-in-use') {
-        // L'email esiste gia' in Firebase Auth: puo' essere un account
-        // email+password (profilo rimosso da admin: sbloccabile) oppure
-        // un account Google con la stessa email (in quel caso la
-        // password qui non e' quella giusta: si entra con Google e si
-        // imposta la password sullo stesso uid).
-        let tempCred = null;
-        try {
-          tempCred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-        } catch {
-          throw new Error(
-            'Questa email è già registrata. Se ti sei iscritto con Google, accedi con "Continua con Google" e imposta una password da lì; altrimenti passa ad "Accedi" o usa "Password dimenticata?".'
-          );
-        }
-        const checkDoc = await getDoc(doc(db, 'utenti', tempCred.user.uid));
-        if (!checkDoc.exists()) {
-          await tempCred.user.delete();
-          cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-        } else {
-          await signOut(auth).catch(() => {});
-          throw new Error("Questa email è già registrata ed attiva. Passa ad 'Accedi'.");
-        }
-      } else if (createErr.code === 'auth/weak-password') {
-        throw new Error('La password deve avere almeno 6 caratteri.');
-      } else if (createErr.code === 'auth/invalid-email') {
-        throw new Error("Il formato dell'email non è valido.");
-      } else {
-        throw createErr;
-      }
-    }
-
-    try {
-      await updateProfile(cred.user, { displayName: cleanNome });
-      await ensureUserProfile(cred.user, { nome: cleanNome });
-    } catch (err) {
-      if (err.code === 'libreria/email-duplicata') {
-        // Account Auth appena creato ma profilo gia' esistente con un
-        // altro uid: rimuovi il doppione Auth appena nato.
-        await cred.user.delete().catch(() => {});
-      }
-      throw err;
-    }
-    sendEmailVerification(cred.user).catch(() => {});
-    toast.success("Account creato! Ti abbiamo inviato un'email di conferma.");
-  };
-
-  const loginWithGoogle = async (rememberMe = true) => {
-    authFlowInProgressRef.current = true;
-    try {
+    return withAuthFlow(async () => {
       await applyAuthPersistence(rememberMe);
-      const cred = await signInWithPopup(auth, googleProvider);
-      const fbUser = cred.user;
-      const isNewUser = getAdditionalUserInfo(cred)?.isNewUser === true;
-      const email = normalizeEmail(fbUser.email);
-
-      // Nome senza collisioni con un compagno omonimo (solo alla
-      // creazione del profilo; ensureUserProfile non rinomina mai).
-      const docSnap = await getDoc(doc(db, 'utenti', fbUser.uid));
-      let cleanNome = (fbUser.displayName || '').trim();
-      if (!docSnap.exists()) {
-        if (!cleanNome) {
-          const emailPrefix = (email || 'lettore').split('@')[0].replace(/[._-]+/g, ' ').trim();
-          cleanNome = emailPrefix
-            ? emailPrefix.replace(/\b\w/g, (ch) => ch.toUpperCase())
-            : 'Lettore';
-        }
-        try {
-          const clashSnap = await getDocs(query(collection(db, 'utenti'), where('nome', '==', cleanNome)));
-          let taken = false;
-          clashSnap.forEach((d) => {
-            if (d.id !== fbUser.uid) taken = true;
-          });
-          if (taken) cleanNome = `${cleanNome} (${(email || fbUser.uid).slice(0, 4)})`;
-        } catch {
-          // ignore uniqueness check failure
-        }
-        if (!fbUser.displayName) {
-          await updateProfile(fbUser, { displayName: cleanNome }).catch(() => {});
-        }
-      }
-
-      let result;
+      let cred;
+      let isNew = true;
       try {
-        result = await ensureUserProfile(fbUser, { nome: cleanNome });
-      } catch (err) {
-        if (err.code === 'libreria/email-duplicata') {
-          await signOut(auth).catch(() => {});
+        cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      } catch (error) {
+        if (error.code === 'auth/email-already-in-use') {
+          // Gia' iscritto: se la password e' giusta lo si fa entrare.
+          try {
+            cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+            isNew = false;
+          } catch {
+            throw new Error(
+              'Questa email è già registrata. Passa ad "Accedi", entra con Google, oppure usa "Password dimenticata?".'
+            );
+          }
+        } else if (error.code === 'auth/weak-password') {
+          throw new Error('La password deve avere almeno 6 caratteri.');
+        } else if (error.code === 'auth/invalid-email') {
+          throw new Error("Il formato dell'email non è valido.");
+        } else if (isNetworkError(error)) {
+          throw new Error('Connessione assente o lenta: riprova tra poco.');
+        } else {
+          throw error;
         }
-        throw err;
       }
-      setAuthMethods(providerIdsOf(fbUser));
-      if (result.created || isNewUser) {
-        toast.success('Accesso con Google completato! Benvenuto in Libreria 2ALD.');
-      } else {
-        const firstName = (result.profile?.nome || cleanNome || 'Lettore').split(' ')[0];
-        toast.success(`Bentornato, ${firstName}!`);
-      }
-      // Account Google senza password: impostala sullo stesso uid.
-      maybePromptPasswordSetup(fbUser, { isNewUser: isNewUser || result.created });
-    } catch (error) {
-      if (error.code === 'auth/cancelled-popup-request') return;
-      if (error.code === 'auth/popup-closed-by-user') {
-        throw new Error('Accesso con Google annullato.');
-      }
-      if (error.code === 'auth/popup-blocked') {
-        throw new Error('Il browser ha bloccato il popup di Google. Consenti i popup e riprova.');
-      }
-      if (error.code === 'auth/account-exists-with-different-credential') {
-        // Esiste gia' un account email+password con questa email:
-        // recupera email + credenziale Google in attesa; AuthScreen
-        // chiede la password dell'account esistente e poi colleghiamo
-        // Google a QUELL'uid (completePendingGoogleLink).
-        const pendingCred = GoogleAuthProvider.credentialFromError(error);
-        const email = normalizeEmail(error.customData?.email || error.email);
-        if (pendingCred && email) {
-          pendingGoogleCredRef.current = pendingCred;
-          setPendingGoogleLink({ email });
+      if (isNew) await updateProfile(cred.user, { displayName: cleanNome }).catch(() => {});
+      const { created } = await openSession(cred.user, { nome: cleanNome });
+      if (isNew) sendEmailVerification(cred.user).catch(() => {});
+      toast.success(
+        created
+          ? "Account creato! Apri l'email che ti abbiamo mandato e conferma l'indirizzo."
+          : 'Avevi già un account: sei entrato in quello.'
+      );
+    });
+  };
+
+  const loginWithGoogle = (rememberMe = true) =>
+    withAuthFlow(async () => {
+      await applyAuthPersistence(rememberMe);
+      let cred;
+      try {
+        cred = await signInWithPopup(auth, googleProvider);
+      } catch (error) {
+        if (error.code === 'auth/cancelled-popup-request') return;
+        if (error.code === 'auth/popup-closed-by-user') {
+          throw new Error('Accesso con Google annullato.');
+        }
+        if (error.code === 'auth/popup-blocked') {
+          throw new Error('Il browser ha bloccato il popup di Google. Consenti i popup e riprova.');
+        }
+        if (error.code === 'auth/account-exists-with-different-credential') {
+          // Firebase chiede una prova sola volta: la password
+          // dell'account esistente, poi Google resta collegato per sempre.
+          const pendingCred = GoogleAuthProvider.credentialFromError(error);
+          const email = normalizeEmail(error.customData?.email || error.email);
+          if (pendingCred && email) {
+            pendingGoogleCredRef.current = pendingCred;
+            setPendingGoogleLink({ email });
+            throw new Error(
+              `Hai già un account con ${email}. Scrivi la sua password qui sotto, solo per questa volta: poi entrerai sempre con Google.`
+            );
+          }
           throw new Error(
-            `Esiste già un account con ${email}. Inserisci la sua password qui sotto per collegare anche Google allo stesso account.`
+            'Esiste già un account con questa email. Accedi con email e password, poi collega Google dal tuo profilo.'
           );
         }
-        throw new Error(
-          'Esiste già un account con questa email. Accedi con email e password, poi collega Google dal tuo profilo.'
-        );
+        if (error.code === 'auth/unauthorized-domain') {
+          throw new Error(
+            'Dominio non ancora autorizzato in Firebase Authentication (Impostazioni → Domini autorizzati).'
+          );
+        }
+        if (error.code === 'auth/operation-not-allowed') {
+          throw new Error(
+            'Attiva l’accesso con Google nella Console Firebase (Authentication → Sign-in method → Google).'
+          );
+        }
+        if (isNetworkError(error)) throw new Error('Errore di rete: controlla la connessione e riprova.');
+        throw new Error(error.message || "Impossibile completare l'accesso con Google.");
       }
-      if (error.code === 'auth/unauthorized-domain') {
-        throw new Error(
-          'Dominio non ancora autorizzato in Firebase Authentication (Impostazioni → Domini autorizzati).'
-        );
+      const session = await openSession(cred.user);
+      toast.success(
+        session.created
+          ? 'Accesso con Google completato! Benvenuto in Libreria 2ALD.'
+          : `Bentornato, ${(session.data.nome || 'Lettore').split(' ')[0]}!`
+      );
+      // Account nuovo: la password si sceglie ora, una volta sola.
+      if (!session.isAlias) {
+        maybePromptPasswordSetup(cred.user, { isNewUser: session.created, lost: session.passwordLost });
       }
-      if (error.code === 'auth/operation-not-allowed') {
-        throw new Error(
-          'Attiva l’accesso con Google nella Console Firebase (Authentication → Sign-in method → Google).'
-        );
-      }
-      if (error.code === 'auth/network-request-failed') {
-        throw new Error('Errore di rete: controlla la connessione e riprova.');
-      }
-      throw new Error(error.message || "Impossibile completare l'accesso con Google.");
-    } finally {
-      authFlowInProgressRef.current = false;
-    }
-  };
+    });
 
-  /** Completa il collegamento Google dopo account-exists: password dell'account esistente, poi link. */
-  const completePendingGoogleLink = async (password, rememberMe = true) => {
-    const pendingCred = pendingGoogleCredRef.current;
-    const email = pendingGoogleLink?.email;
-    if (!pendingCred || !email) {
-      throw new Error('Collegamento scaduto: riprova con "Continua con Google".');
-    }
-    await applyAuthPersistence(rememberMe);
-    let cred;
-    try {
-      cred = await signInWithEmailAndPassword(auth, email, password);
-    } catch (err) {
-      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].includes(err.code)) {
-        throw new Error('Password non corretta per questo account. Riprova o usa "Password dimenticata?".');
+  /** Google su un account email+password: prova la password, poi collega. */
+  const completePendingGoogleLink = (password, rememberMe = true) =>
+    withAuthFlow(async () => {
+      const pendingCred = pendingGoogleCredRef.current;
+      const email = pendingGoogleLink?.email;
+      if (!pendingCred || !email) {
+        throw new Error('Collegamento scaduto: riprova con "Continua con Google".');
       }
-      throw new Error(err.message || 'Accesso non riuscito.');
-    }
-    try {
-      await ensureUserProfile(cred.user);
-    } catch (err) {
-      if (err.code === 'libreria/email-duplicata') {
-        await signOut(auth).catch(() => {});
-        cancelPendingGoogleLink();
+      await applyAuthPersistence(rememberMe);
+      let cred;
+      try {
+        cred = await signInWithEmailAndPassword(auth, email, password);
+      } catch (err) {
+        if (WRONG_LOGIN.includes(err.code)) {
+          throw new Error('Password non corretta per questo account. Riprova o usa "Password dimenticata?".');
+        }
+        if (isNetworkError(err)) throw new Error('Connessione assente o lenta: riprova tra poco.');
+        throw new Error(err.message || 'Accesso non riuscito.');
       }
-      throw err;
-    }
-    try {
-      await linkWithCredential(cred.user, pendingCred);
-    } catch (err) {
-      if (err.code !== 'auth/provider-already-linked') {
-        // L'accesso email e' comunque riuscito: non bloccare l'utente.
-        toast.info('Sei entrato con email e password. Il collegamento con Google non è riuscito: riprova dal profilo.');
-        pendingGoogleCredRef.current = null;
-        setPendingGoogleLink(null);
-        await syncAuthMethods(cred.user);
-        return;
+      let linked = true;
+      try {
+        await linkWithCredential(cred.user, pendingCred);
+      } catch (err) {
+        linked = err.code === 'auth/provider-already-linked';
       }
-    }
-    pendingGoogleCredRef.current = null;
-    setPendingGoogleLink(null);
-    await syncAuthMethods(cred.user);
-    toast.success('Google collegato! Ora puoi accedere allo stesso account con Google o con email e password.');
-  };
+      pendingGoogleCredRef.current = null;
+      setPendingGoogleLink(null);
+      await openSession(cred.user);
+      if (linked) {
+        toast.success('Google collegato! Ora entri nello stesso account con Google o con la password.');
+      } else {
+        toast.info('Sei entrato con la password. Google non si è collegato: riprova dal profilo.');
+      }
+    });
 
   const cancelPendingGoogleLink = () => {
     pendingGoogleCredRef.current = null;
@@ -954,6 +1042,15 @@ export function LibraryProvider({ children }) {
    * allo stesso uid: da quel momento login Google OPPURE email+password
    * portano allo stesso profilo. La password non viene mai salvata.
    */
+  const clearPasswordFlags = (authUid) => {
+    try {
+      localStorage.removeItem(PASSWORD_REQUIRED_KEY(authUid));
+      localStorage.removeItem(PASSWORD_SNOOZE_KEY(authUid));
+    } catch {
+      // storage non disponibile
+    }
+  };
+
   const setPasswordForCurrentAccount = async (password) => {
     const fbUser = auth.currentUser;
     if (!fbUser) throw new Error('Devi prima accedere al tuo account.');
@@ -975,9 +1072,21 @@ export function LibraryProvider({ children }) {
       } else if (err.code === 'auth/weak-password') {
         throw new Error('La password deve avere almeno 6 caratteri.');
       } else if (err.code === 'auth/credential-already-in-use' || err.code === 'auth/email-already-in-use') {
-        throw new Error(
-          'Esiste un altro account con questa email e password (profilo duplicato). Chiedi a un admin di unire i profili da Pannello Admin, poi riprova.'
-        );
+        // Seconda strada: password messa direttamente su questo accesso.
+        // Se fallisce anche questa, la password sta su un altro accesso
+        // con la stessa email, che porta gia' a questo profilo.
+        try {
+          await updatePassword(fbUser, password);
+        } catch (err2) {
+          if (err2.code === 'auth/requires-recent-login') {
+            throw new Error('Per sicurezza esci, rientra con Google e riprova subito a impostare la password.');
+          }
+          if (isNetworkError(err2)) throw new Error('Connessione assente o lenta: riprova tra poco.');
+          clearPasswordFlags(fbUser.uid);
+          setPasswordSetup(null);
+          toast.info('Questa email risulta già con una password: usa quella, oppure "Password dimenticata?".');
+          return;
+        }
       } else if (err.code === 'auth/requires-recent-login') {
         throw new Error('Per sicurezza esci, rientra con Google e riprova subito a impostare la password.');
       } else if (err.code === 'auth/invalid-email') {
@@ -986,10 +1095,7 @@ export function LibraryProvider({ children }) {
         throw new Error(err.message || 'Impossibile impostare la password ora.');
       }
     }
-    try {
-      localStorage.removeItem(PASSWORD_REQUIRED_KEY(fbUser.uid));
-      localStorage.removeItem(PASSWORD_SNOOZE_KEY(fbUser.uid));
-    } catch {}
+    clearPasswordFlags(fbUser.uid);
     setPasswordSetup(null);
     await syncAuthMethods(fbUser);
     toast.success('Password impostata! Ora puoi accedere anche con email e password, stesso account.');
@@ -1012,7 +1118,7 @@ export function LibraryProvider({ children }) {
     try {
       const res = await linkWithPopup(auth.currentUser, googleProvider);
       if (!userData.avatar && res.user?.photoURL) {
-        await updateDoc(doc(db, 'utenti', res.user.uid), { avatar: res.user.photoURL }).catch(() => {});
+        await updateDoc(doc(db, 'utenti', user.uid), { avatar: res.user.photoURL }).catch(() => {});
       }
       await syncAuthMethods(res.user);
       toast.success('Account Google collegato! Ora puoi accedere anche con Google.');
@@ -1075,6 +1181,7 @@ export function LibraryProvider({ children }) {
     if (user) {
       await updateDoc(doc(db, 'utenti', user.uid), { lastActive: null }).catch(() => {});
     }
+    lastTouch.uid = null;
     setPasswordSetup(null);
     cancelPendingGoogleLink();
     sessionStorage.clear();
@@ -1083,7 +1190,7 @@ export function LibraryProvider({ children }) {
 
   // --- PROFILE ---
   const saveProfile = async ({ nome, file }) => {
-    const cleanNome = (nome || '').trim();
+    const cleanNome = cleanDisplayName(nome);
     if (!cleanNome) throw new Error('Il nome non può essere vuoto.');
 
     const oldNome = userData.nome;
@@ -1478,25 +1585,14 @@ export function LibraryProvider({ children }) {
     const item = items.find((x) => x.id === id);
     if (!item || !user) return;
 
-    let newUp = [...(item.upvotes || [])];
-    let newDown = [...(item.downvotes || [])];
-
-    if (tipo === 'up') {
-      if (newUp.includes(user.uid)) {
-        newUp = newUp.filter((x) => x !== user.uid);
-      } else {
-        newUp.push(user.uid);
-        newDown = newDown.filter((x) => x !== user.uid);
-      }
-    } else {
-      if (newDown.includes(user.uid)) {
-        newDown = newDown.filter((x) => x !== user.uid);
-      } else {
-        newDown.push(user.uid);
-        newUp = newUp.filter((x) => x !== user.uid);
-      }
-    }
-    await updateDoc(doc(db, collectionName, id), { upvotes: newUp, downvotes: newDown });
+    const mine = tipo === 'up' ? 'upvotes' : 'downvotes';
+    const other = tipo === 'up' ? 'downvotes' : 'upvotes';
+    const already = (item[mine] || []).includes(user.uid);
+    // Solo il proprio uid, aggiunto o tolto: due voti insieme non si cancellano.
+    await updateDoc(doc(db, collectionName, id), {
+      [mine]: already ? arrayRemove(user.uid) : arrayUnion(user.uid),
+      [other]: arrayRemove(user.uid),
+    });
   };
 
   // --- ADMIN ACTIONS ---
@@ -1515,9 +1611,14 @@ export function LibraryProvider({ children }) {
         throw new Error(`Richiesta già ${req.stato === 'approvato' ? 'approvata' : 'rifiutata'}: niente da fare.`);
       }
       if (bookSnap.exists()) throw new Error('Questo libro è già stato aggiunto al catalogo.');
+      const testo = (campo) => String(req.dati?.[campo] || '').trim();
       tx.set(bookRef, {
-        ...req.dati,
-        genere: (req.dati?.genere || '').trim(),
+        titolo: testo('titolo'),
+        autore: testo('autore'),
+        trama: testo('trama'),
+        copertina: testo('copertina'),
+        data_pubblicazione: testo('data_pubblicazione'),
+        genere: testo('genere'),
         stato: 'disponibile',
         noleggiato_da: null,
         noleggiato_da_uid: null,
@@ -1733,7 +1834,7 @@ export function LibraryProvider({ children }) {
   };
 
   const modificaUtente = async (uid, nuovoNome) => {
-    const clean = (nuovoNome || '').trim();
+    const clean = cleanDisplayName(nuovoNome);
     if (!clean) return;
     const snap = await getDocs(query(collection(db, 'utenti'), where('nome', '==', clean)));
     let clash = false;
@@ -1755,6 +1856,9 @@ export function LibraryProvider({ children }) {
 
   const eliminaUtente = async (uid) => {
     if (uid === user?.uid) throw new Error('Non puoi eliminare il tuo stesso account.');
+    if (!isGod && roleRank(users.find((x) => x.id === uid)?.ruolo) > 0) {
+      throw new Error('Un admin lo può eliminare solo il proprietario.');
+    }
     for (const b of books.filter((x) => x.noleggiato_da_uid === uid)) {
       await updateDoc(doc(db, 'libri', b.id), {
         stato: 'disponibile',
@@ -1765,6 +1869,12 @@ export function LibraryProvider({ children }) {
     }
     for (const r of reviews.filter((x) => x.uid === uid)) {
       await updateDoc(doc(db, 'recensioni', r.id), { nomeUtente: 'Utente eliminato' });
+    }
+    for (const q of [...requests, ...waitlist].filter((x) => x.richiedente_uid === uid)) {
+      await deleteDoc(doc(db, 'richieste', q.id)).catch(() => {});
+    }
+    for (const [authUid, profileUid] of aliasesRef.current) {
+      if (profileUid === uid) await deleteDoc(doc(db, 'utenti', authUid)).catch(() => {});
     }
     await deleteDoc(doc(db, 'utenti', uid));
     toast.success('Account eliminato definitivamente');
@@ -1798,7 +1908,7 @@ export function LibraryProvider({ children }) {
    */
   const salvaTramaLibro = async (libroId, trama, fonte) => {
     const clean = String(trama || '').trim();
-    if (!libroId || !clean) return false;
+    if (!isAdmin || !libroId || !clean) return false;
     const book = books.find((b) => b.id === libroId);
     if (book?.trama) return false;
     try {
@@ -1816,11 +1926,9 @@ export function LibraryProvider({ children }) {
    * Unione profili duplicati stessa email (solo admin, conferma in UI).
    * Rilegge freschi profili e documenti collegati, costruisce il piano
    * puro (buildDuplicateMergePlan) e lo applica in batch da max 450
-   * operazioni. NON elimina l'account Firebase Auth duplicato (dal
-   * client non si puo'): va rimosso a mano in Firebase Console >
-   * Authentication, altrimenti quel metodo di accesso potrebbe
-   * ricreare un profilo (l'app ora blocca la ricreazione se esiste gia'
-   * un profilo con la stessa email, ma la pulizia va fatta).
+   * operazioni. Il profilo duplicato non viene cancellato ma diventa
+   * un rimando al principale (alias_di): chi entra con quell'accesso
+   * arriva allo stesso profilo invece di restare fuori.
    */
   const unisciProfiliDuplicati = async ({ email, primaryUid }) => {
     if (!isAdmin) throw new Error('Solo un amministratore può unire i profili duplicati.');
@@ -1840,19 +1948,18 @@ export function LibraryProvider({ children }) {
         if (snap.exists()) profileById.set(u.id, { id: u.id, ...snap.data() });
       }
     }
-    const groupUsers = [...profileById.values()].filter(
-      (u) => normalizeEmail(u.email) === cleanEmail
-    );
+    const sameEmail = [...profileById.values()].filter((u) => normalizeEmail(u.email) === cleanEmail);
+    const groupUsers = sameEmail.filter((u) => !u.alias_di);
     if (groupUsers.length < 2) {
       throw new Error('Non ci sono più profili duplicati per questa email: ricarica la pagina.');
     }
     if (!groupUsers.some((u) => u.id === primaryUid)) {
       throw new Error('Il profilo principale scelto non fa parte del gruppo.');
     }
-    if (groupUsers.some((u) => u.id === user?.uid) && primaryUid !== user?.uid) {
-      throw new Error(
-        'Non puoi eliminare il profilo con cui sei connesso: scegli il tuo come profilo principale.'
-      );
+    // I ruoli li cambia solo il proprietario: meglio dirlo prima di
+    // cominciare che fermarsi a meta'.
+    if (!isGod && groupUsers.some((u) => u.id !== primaryUid && roleRank(u.ruolo) > 0)) {
+      throw new Error('Uno dei doppioni è un admin: scegli lui come principale, oppure fai unire al proprietario.');
     }
     const uids = groupUsers.map((u) => u.id);
     const duplicateUids = uids.filter((id) => id !== primaryUid);
@@ -1920,6 +2027,7 @@ export function LibraryProvider({ children }) {
       reviews: recensioni,
       comments: commenti,
       primaryUid,
+      aliases: sameEmail.filter((u) => u.alias_di),
     });
 
     for (let i = 0; i < plan.operations.length; i += 450) {
@@ -1941,16 +2049,23 @@ export function LibraryProvider({ children }) {
 
   const banDispositivo = async (uid) => {
     const u = users.find((x) => x.id === uid);
-    if (!u?.deviceId) throw new Error('ID dispositivo non disponibile per questo utente.');
-    const isBanned = bannedDevices.includes(u.deviceId);
+    if (!u) throw new Error('Utente non trovato.');
+    // Il blocco vero e' sul profilo (lo fanno rispettare le regole);
+    // quello del dispositivo ferma anche un secondo account.
+    const isBanned = u.bloccato === true || bannedDevices.includes(u.deviceId);
+    await updateDoc(doc(db, 'utenti', uid), { bloccato: !isBanned });
+    if (!u.deviceId) {
+      toast.success(`${u.nome} ${isBanned ? 'sbloccato' : 'bannato'}`);
+      return;
+    }
     if (isBanned) {
       await setDoc(doc(db, 'sistema', 'blacklist'), {
         devices: bannedDevices.filter((id) => id !== u.deviceId),
       });
-      toast.success(`Dispositivo di ${u.nome} sbloccato`);
+      toast.success(`${u.nome} sbloccato`);
     } else {
       await setDoc(doc(db, 'sistema', 'blacklist'), { devices: arrayUnion(u.deviceId) }, { merge: true });
-      toast.success(`Dispositivo di ${u.nome} bannato`);
+      toast.success(`${u.nome} bannato`);
     }
   };
 
@@ -2065,7 +2180,7 @@ export function LibraryProvider({ children }) {
     return null;
   }, [isGod, serverState]);
 
-  const isDeviceBanned = !isGod && bannedDevices.includes(deviceId);
+  const isDeviceBanned = !isGod && (userData.bloccato === true || bannedDevices.includes(deviceId));
 
   const value = {
     authReady,
@@ -2157,6 +2272,7 @@ export function LibraryProvider({ children }) {
         <PasswordSetupOverlay
           email={passwordSetup.email}
           required={passwordSetup.required}
+          lost={passwordSetup.lost}
           onSubmit={setPasswordForCurrentAccount}
           onLater={snoozePasswordSetup}
           onLogout={() => logout().catch(() => {})}

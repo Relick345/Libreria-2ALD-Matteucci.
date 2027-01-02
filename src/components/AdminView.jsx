@@ -615,9 +615,8 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
               Stessa email, profili diversi: di solito uno creato con Google e uno con email e
               password prima che i metodi fossero collegati allo stesso account. Scegli il profilo
               principale: prestiti, richieste, recensioni, commenti e libri letti degli altri
-              verranno spostati lì e i profili duplicati eliminati. Dopo l’unione, elimina anche
-              l’account duplicato in Firebase Console → Authentication (stesso uid mostrato qui) e
-              imposta “un account per email” in Authentication → Settings.
+              verranno spostati lì. Chi entra con uno qualsiasi dei due accessi arriverà allo stesso
+              profilo: in Firebase Console non c’è niente da cancellare.
             </p>
           </div>
 
@@ -717,8 +716,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           `Verranno spostati su di lui prestiti, richieste, recensioni, commenti, voti e libri letti di: ${others
                             .map((u) => `${u.nome || 'Senza nome'} (${u.id})`)
                             .join(', ')}.\n` +
-                          'Ruolo più alto, badge e avatar vengono conservati. I profili duplicati verranno eliminati: azione non annullabile.\n' +
-                          'Dopo, elimina l’account duplicato in Firebase Console → Authentication.',
+                          'Ruolo più alto, badge e avatar vengono conservati. I profili duplicati rimanderanno a questo: azione non annullabile.',
                         tone: 'danger',
                         confirmLabel: 'Unisci profili',
                       });
@@ -779,7 +777,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {filteredUsers.map((u) => {
-                const isBanned = u.deviceId && bannedDevices.includes(u.deviceId);
+                const isBanned = u.bloccato === true || Boolean(u.deviceId && bannedDevices.includes(u.deviceId));
                 return (
                   <tr key={u.id}>
                     <td className="px-4 py-3">
@@ -929,12 +927,12 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             onClick={async () => {
                               const ok = await confirm({
                                 title: `Eliminare l'account di ${u.nome}?`,
-                                message: 'I suoi eventuali prestiti verranno liberati.',
+                                message: 'I suoi eventuali prestiti verranno liberati. Può iscriversi di nuovo: per tenere fuori qualcuno usa Banna.',
                                 tone: 'danger',
                                 confirmLabel: 'Elimina',
                               });
                               if (ok) {
-                                eliminaUtente(u.id).catch(() => toast.error('Azione negata dalle regole'));
+                                eliminaUtente(u.id).catch((e) => toast.error(e.code === 'permission-denied' ? 'Azione negata dalle regole' : e.message || 'Azione non riuscita'));
                               }
                             }}
                             className="p-1.5 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] btn-press"

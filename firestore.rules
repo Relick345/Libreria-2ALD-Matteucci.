@@ -1,211 +1,299 @@
 rules_version = '2';
 
-// Libreria 2ALD — regole Firestore (file locale, NON ancora pubblicate).
-// Principi:
-// - Solo utenti autenticati leggono i dati della classe.
-// - Ognuno crea/modifica/elimina solo i propri contenuti.
-// - Admin e "god" (campo ruolo in utenti/{uid}) gestiscono tutto.
-// - I campi "di merito" (ruolo, badge, libri_letti, volte_admin) li
-//   cambia solo un admin: un utente non puo' promuoversi da solo.
-// - Chi ha un libro in prestito puo' solo restituirlo (stato
-//   disponibile, prestatario e scadenza azzerati): niente proroghe
-//   fai-da-te ne' prestiti trasferiti ad altri, la proroga passa da
-//   una richiesta approvata dall'admin.
-// Prima di pubblicarle: testarle in Firebase Console > Firestore > Regole
-// (simulatore) con i casi reali dell'app, perche' alcune funzioni admin
-// scrivono su documenti di altri utenti.
+// Libreria 2ALD - regole del database.
+//
+// Da pubblicare a mano: Firebase Console > Firestore Database > Regole.
+// Prima metti in isGod() le email vere dei proprietari (qui c'e' un
+// segnaposto: questo file e' pubblico su GitHub).
+// Prova in locale: vedi docs/sicurezza.md.
+//
+// Quanto costano: ogni get() e' una lettura, ma lo stesso documento
+// letto piu' volte nella stessa richiesta conta una volta sola.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- CHI SEI ----------
 
     function signedIn() {
       return request.auth != null;
     }
 
-    function myRole() {
-      return get(/databases/$(database)/documents/utenti/$(request.auth.uid)).data.ruolo;
+    // Senza questo controllo chiunque potrebbe registrarsi con l'email
+    // di un altro e una password a caso, e passare per lui.
+    function verified() {
+      return signedIn() && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function tokenEmail() {
+      return request.auth.token.get('email', '').lower();
+    }
+
+    // Proprietari: potere totale, solo con email confermata.
+    function isGod() {
+      return verified() && tokenEmail() in ['EMAIL-PROPRIETARIO-1', 'EMAIL-PROPRIETARIO-2'];
+    }
+
+    function utente(uid) {
+      return get(/databases/$(database)/documents/utenti/$(uid)).data;
+    }
+
+    // Secondo accesso con la stessa email: il suo documento rimanda al
+    // profilo vero (alias_di). Vale solo con quell'email confermata.
+    function isAlias() {
+      return verified()
+        && utente(request.auth.uid).get('alias_di', '') != ''
+        && utente(request.auth.uid).email == tokenEmail();
+    }
+
+    function mioUid() {
+      return isAlias() ? utente(request.auth.uid).alias_di : request.auth.uid;
+    }
+
+    function isMe(uid) {
+      return signedIn() && (request.auth.uid == uid || (isAlias() && utente(request.auth.uid).alias_di == uid));
+    }
+
+    function io() {
+      return utente(mioUid());
     }
 
     function isAdmin() {
-      return signedIn() && (myRole() == 'admin' || myRole() == 'god');
+      return isGod() || (signedIn() && io().get('ruolo', 'utente') in ['admin', 'god']);
     }
 
-    function isOwner(uid) {
-      return signedIn() && request.auth.uid == uid;
+    // ---------- STATO ----------
+
+    function isServerOn() {
+      return get(/databases/$(database)/documents/sistema/stato_server).data.get('attivo', true) == true
+        || isGod()
+        || !exists(/databases/$(database)/documents/sistema/stato_server);
     }
 
-    // Campo delle vecchie notifiche push, rimosse dall'app: i profili
-    // gia' creati possono averlo ancora, quindi resta ammesso.
-    function validNotificationFields(data) {
-      return !('notificheAttive' in data)
-        || data.notificheAttive is bool;
+    // Chi puo' scrivere: server acceso e utente non bloccato.
+    function attivo() {
+      return signedIn() && isServerOn() && io().get('bloccato', false) != true;
     }
 
-    // Metodi di accesso collegati allo stesso uid (solo per mostrarli
-    // in profilo/Admin e scegliere il profilo principale nei duplicati):
-    // lista corta di stringhe note, niente altro.
-    function validMetodiAccesso(data) {
+    // ---------- CONTROLLI SUI DATI ----------
+
+    function testo(v, massimo) {
+      return v is string && v.size() <= massimo;
+    }
+
+    function foto(v) {
+      return v == null || v == ''
+        || (v is string && v.size() <= 90000
+            && v.matches('data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+'))
+        || (v is string && v.size() <= 2000 && v.matches('https?://[^\\s<>"]+'));
+    }
+
+    function cambiati() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------- SISTEMA ----------
+
+    match /sistema/{docId} {
+      allow read: if signedIn() && (docId != 'sicurezza' || isAdmin());
+      allow write: if isGod()
+        || (docId == 'blacklist' && request.method != 'delete' && isAdmin()
+            && request.resource.data.keys().hasOnly(['devices'])
+            && request.resource.data.devices is list);
+    }
+
+    // ---------- UTENTI ----------
+
+    function nomeValido(v) {
+      return v is string && v.size() >= 1 && v.size() <= 60;
+    }
+
+    function metodiValidi(data) {
       return !('metodi_accesso' in data)
-        || (data.metodi_accesso is list
-            && data.metodi_accesso.size() <= 3
+        || (data.metodi_accesso is list && data.metodi_accesso.size() <= 3
             && data.metodi_accesso.hasOnly(['google.com', 'password']));
     }
 
-    // Richieste valide: tipo noto, stato coerente col tipo (la coda e'
-    // in_coda, le altre in_attesa), libro collegato o dati proposta
-    // minimi, giorni di proroga sensati. Il richiedente e' sempre chi
-    // scrive: niente richieste a nome di altri.
-    function validRichiesta(data) {
-      return data.richiedente_uid == request.auth.uid
-        && data.tipo in ['prestito', 'proroga', 'nuovo_libro', 'coda']
-        && ((data.tipo in ['prestito', 'proroga', 'nuovo_libro'] && data.stato == 'in_attesa')
-            || (data.tipo == 'coda' && data.stato == 'in_coda'))
-        && (data.tipo == 'nuovo_libro'
-            ? (data.dati is map
-               && data.dati.titolo is string && data.dati.titolo.size() > 0
-               && data.dati.autore is string && data.dati.autore.size() > 0)
-            : (data.libroId is string && data.libroId.size() > 0))
-        && (!('giorni_richiesti' in data)
-            || (data.giorni_richiesti is int
-                && data.giorni_richiesti >= 1 && data.giorni_richiesti <= 60));
+    // Il rimando e' ammesso solo verso un profilo vero con la stessa email.
+    function aliasValido(data, userId) {
+      return !('alias_di' in data)
+        || (verified() && data.alias_di != userId
+            && data.email == tokenEmail()
+            && utente(data.alias_di).email == tokenEmail()
+            && !('alias_di' in utente(data.alias_di)));
     }
 
-    function validVoto(data) {
-      return !('voto' in data)
-        || (data.voto is number && data.voto >= 1 && data.voto <= 5);
+    function profiloNuovo(data, userId) {
+      return data.keys().hasOnly(['nome', 'email', 'ruolo', 'volte_admin', 'libri_letti', 'badge',
+                                  'avatar', 'metodi_accesso', 'lastActive', 'deviceId', 'alias_di'])
+        && nomeValido(data.nome)
+        && data.email == tokenEmail()
+        && data.ruolo == 'utente'
+        && data.get('badge', null) == null
+        && data.get('volte_admin', 0) == 0
+        && data.get('libri_letti', []) == []
+        && foto(data.get('avatar', null))
+        && metodiValidi(data)
+        && testo(data.get('deviceId', ''), 80)
+        && aliasValido(data, userId);
     }
 
-    // Profili utente: tutti gli autenticati leggono (classifica, avatar),
-    // ognuno scrive solo il proprio profilo e solo i campi personali
-    // (nome, avatar, presenza, dispositivo, notifiche). Ruolo, badge,
-    // libri_letti e volte_admin li tocca solo un admin.
-    match /utenti/{uid} {
+    match /utenti/{userId} {
       allow read: if signedIn();
-      allow create: if isOwner(uid)
-        && request.resource.data.ruolo == 'utente'
-        && request.resource.data.get('badge', null) == null
-        && request.resource.data.get('libri_letti', []) == []
-        && request.resource.data.get('volte_admin', 0) == 0
-        && validNotificationFields(request.resource.data)
-        && validMetodiAccesso(request.resource.data);
-      // Il proprietario puo' anche normalizzare la propria email
-      // salvata (solo se coincide con quella dell'account Auth) e
-      // aggiornare metodi_accesso; ruolo/badge/libri_letti restano admin.
-      allow update: if isAdmin()
-        || (isOwner(uid)
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'notificheAttive', 'notificheAggiornateIl', 'email', 'metodi_accesso'])
-            && (request.resource.data.get('email', null) == resource.data.get('email', null)
-                || request.resource.data.get('email', null) == request.auth.token.email)
-            && validNotificationFields(request.resource.data)
-            && validMetodiAccesso(request.resource.data));
-      allow delete: if isAdmin();
+
+      allow create: if signedIn() && request.auth.uid == userId
+        && profiloNuovo(request.resource.data, userId);
+
+      allow update: if
+        // Proprietario: tutto.
+        isGod()
+        // Il proprio profilo: solo questi campi, mai ruolo, badge,
+        // libri letti o blocco.
+        || (isMe(userId)
+            && cambiati().hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'email', 'metodi_accesso'])
+            && (!('nome' in cambiati()) || nomeValido(request.resource.data.nome))
+            && (!('avatar' in cambiati()) || foto(request.resource.data.avatar))
+            && (!('email' in cambiati()) || request.resource.data.email == tokenEmail())
+            && (!('deviceId' in cambiati()) || testo(request.resource.data.deviceId, 80))
+            && (!('lastActive' in cambiati()) || request.resource.data.lastActive == null
+                || request.resource.data.lastActive == request.time)
+            && metodiValidi(request.resource.data))
+        // Rimando rimasto senza profilo: si puo' rifare.
+        || (signedIn() && request.auth.uid == userId && 'alias_di' in resource.data
+            && profiloNuovo(request.resource.data, userId))
+        // Admin: gestisce gli altri, ma il ruolo lo cambia solo il
+        // proprietario, e i proprietari non si toccano.
+        || (isAdmin() && resource.data.get('ruolo', 'utente') != 'god' && !('ruolo' in cambiati()));
+
+      allow delete: if isGod()
+        || (isAdmin() && resource.data.get('ruolo', 'utente') == 'utente');
     }
 
-    // Libri: lettura per la classe; creazione/modifica/eliminazione
-    // solo admin (le proposte passano da "richieste").
-    // Eccezione: chi ha in prestito il libro puo' solo restituirlo:
-    // stato disponibile e prestatario/scadenza azzerati, nient'altro
-    // (niente cambio scadenza o trasferimento del prestito).
+    // ---------- LIBRI ----------
+
     match /libri/{libroId} {
-      allow read: if signedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (signedIn()
-            && resource.data.get('noleggiato_da_uid', null) == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['stato', 'noleggiato_da', 'noleggiato_da_uid', 'scadenza'])
-            && request.resource.data.stato == 'disponibile'
-            && request.resource.data.get('noleggiato_da', null) == null
-            && request.resource.data.get('noleggiato_da_uid', null) == null
-            && request.resource.data.get('scadenza', null) == null)
-        // Trama recuperata da fonte esterna: chiunque della classe puo'
-        // compilare SOLO una trama vuota/mancante (mai sostituire una
-        // trama esistente), con testo di lunghezza ragionevole.
-        || (signedIn()
-            && (resource.data.get('trama', '') == '' || resource.data.get('trama', null) == null)
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['trama', 'trama_fonte'])
-            && request.resource.data.trama is string
-            && request.resource.data.trama.size() >= 40
-            && request.resource.data.trama.size() <= 2000
-            && request.resource.data.get('trama_fonte', '') is string
-            && request.resource.data.get('trama_fonte', '').size() <= 60);
-    }
-
-    // Richieste (prestito, proroga, nuovo_libro, coda "avvisami quando
-    // torna"): ognuno crea e cancella le proprie, admin approva/rifiuta.
-    // Le richieste prestito/proroga/coda hanno ID deterministico
-    // (tipo_uid_libroId): se una precedente e' stata rifiutata o
-    // approvata, il proprietario puo' ricrearla sovrascrivendo quel
-    // documento (stesso tipo e stesso libro), ma non puo' modificare
-    // una richiesta in attesa ne' auto-approvarsela.
-    match /richieste/{richiestaId} {
-      allow read: if signedIn();
-      // Admin puo' anche ricreare una richiesta con ID deterministico
-      // del profilo principale durante l'unione profili duplicati.
-      allow create: if (signedIn() && validRichiesta(request.resource.data))
-        || (isAdmin()
-            && request.resource.data.richiedente_uid is string
-            && request.resource.data.tipo in ['prestito', 'proroga', 'nuovo_libro', 'coda']
-            && request.resource.data.stato in ['in_attesa', 'in_coda', 'approvato', 'rifiutato']);
-      allow update: if (isAdmin()
-            && request.resource.data.stato in ['in_attesa', 'in_coda', 'approvato', 'rifiutato'])
-        || (isOwner(resource.data.richiedente_uid)
-            && resource.data.stato in ['rifiutato', 'approvato']
-            && request.resource.data.tipo == resource.data.tipo
-            && request.resource.data.get('libroId', null) == resource.data.get('libroId', null)
-            && validRichiesta(request.resource.data));
-      allow delete: if isAdmin() || isOwner(resource.data.richiedente_uid);
-    }
-
-    // Recensioni e commenti: autore proprietario, admin puo' moderare.
-    // Il voto deve stare tra 1 e 5 anche in modifica.
-    match /recensioni/{recensioneId} {
-      allow read: if signedIn();
-      // Admin puo' anche ricreare una recensione con ID deterministico
-      // del profilo principale durante l'unione profili duplicati.
-      allow create: if ((signedIn() && request.resource.data.uid == request.auth.uid) || isAdmin())
-        && request.resource.data.uid is string
-        && request.resource.data.libroId is string
-        && request.resource.data.libroId.size() > 0
-        && request.resource.data.voto is number
-        && request.resource.data.voto >= 1
-        && request.resource.data.voto <= 5;
-      allow update: if isAdmin()
-        || (isOwner(resource.data.uid) && validVoto(request.resource.data))
-        // voti (upvotes/downvotes) aggiornabili da altri utenti autenticati
-        || (signedIn()
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['upvotes', 'downvotes']));
-      allow delete: if isAdmin() || isOwner(resource.data.uid);
-    }
-
-    match /commenti/{commentoId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid;
-      allow update: if isAdmin() || isOwner(resource.data.uid)
-        || (signedIn()
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['upvotes', 'downvotes']));
-      allow delete: if isAdmin() || isOwner(resource.data.uid);
-    }
-
-    // Documenti di sistema (stato server, blacklist, sicurezza, caos):
-    // lettura per gli autenticati, scrittura solo admin.
-    // NOTA: la lettura resta per tutti gli autenticati perche' l'app
-    // ascolta stato_server/caos/blacklist per ogni utente (blocco
-    // server, eventi, dispositivo bannato); restringere a solo admin
-    // romperebbe quei controlli. Il log "sicurezza" e' comunque
-    // mostrato in UI solo al god.
-    match /sistema/{docId} {
-      allow read: if signedIn();
+      allow read: if signedIn() && isServerOn();
       allow write: if isAdmin();
     }
 
-    // Tutto il resto: negato.
-    match /{document=**} {
-      allow read, write: if false;
+    // ---------- RECENSIONI E COMMENTI ----------
+
+    // Chi scrive si firma con il proprio nome e badge, e parte da zero voti.
+    function firmaValida(data) {
+      return data.uid == mioUid()
+        && data.nomeUtente == io().nome
+        && data.get('badgeUtente', '') in ['', io().get('badge', '')]
+        && foto(data.get('avatar', null))
+        && foto(data.get('fotoUrl', ''))
+        && foto(data.get('gifUrl', ''))
+        && data.get('upvotes', []) == []
+        && data.get('downvotes', []) == []
+        && data.data == request.time;
+    }
+
+    // Nome e avatar aggiornati dopo una modifica del profilo.
+    function soloFirma() {
+      return isMe(resource.data.uid)
+        && cambiati().hasOnly(['nomeUtente', 'avatar'])
+        && request.resource.data.nomeUtente == io().nome
+        && foto(request.resource.data.get('avatar', null));
+    }
+
+    function spostati(campo) {
+      return request.resource.data.get(campo, []).toSet()
+        .difference(resource.data.get(campo, []).toSet())
+        .union(resource.data.get(campo, []).toSet()
+          .difference(request.resource.data.get(campo, []).toSet()));
+    }
+
+    // Un voto: si aggiunge o toglie solo il proprio, mai quello di altri.
+    function soloMioVoto() {
+      return cambiati().hasOnly(['upvotes', 'downvotes'])
+        && request.resource.data.get('upvotes', []) is list
+        && request.resource.data.get('downvotes', []) is list
+        && request.resource.data.get('upvotes', []).size() <= resource.data.get('upvotes', []).size() + 1
+        && request.resource.data.get('downvotes', []).size() <= resource.data.get('downvotes', []).size() + 1
+        && spostati('upvotes').hasOnly([mioUid()])
+        && spostati('downvotes').hasOnly([mioUid()]);
+    }
+
+    match /recensioni/{recId} {
+      allow read: if signedIn() && isServerOn();
+      allow create: if isAdmin() || (attivo()
+        // Una recensione per libro: l'ID e' obbligato.
+        && recId == 'recensione_' + mioUid() + '_' + request.resource.data.libroId
+        && request.resource.data.keys().hasOnly(['libroId', 'libroTitolo', 'uid', 'nomeUtente', 'avatar',
+             'badgeUtente', 'voto', 'commento', 'gifUrl', 'fotoUrl', 'data', 'upvotes', 'downvotes'])
+        && request.resource.data.voto is int
+        && request.resource.data.voto >= 1 && request.resource.data.voto <= 5
+        && testo(request.resource.data.commento, 5000)
+        && testo(request.resource.data.libroTitolo, 500)
+        && firmaValida(request.resource.data));
+      allow update: if isAdmin() || (attivo() && (soloMioVoto() || soloFirma()));
+      allow delete: if isAdmin() || isMe(resource.data.uid);
+    }
+
+    match /commenti/{commentoId} {
+      allow read: if signedIn() && isServerOn();
+      allow create: if isAdmin() || (attivo()
+        && request.resource.data.keys().hasOnly(['recensioneId', 'parentId', 'uid', 'nomeUtente', 'avatar',
+             'badgeUtente', 'testo', 'gifUrl', 'fotoUrl', 'data', 'upvotes', 'downvotes'])
+        && testo(request.resource.data.recensioneId, 300)
+        && testo(request.resource.data.testo, 5000)
+        && (request.resource.data.parentId == null || testo(request.resource.data.parentId, 300))
+        && firmaValida(request.resource.data));
+      allow update: if isAdmin() || (attivo() && (soloMioVoto() || soloFirma()));
+      allow delete: if isAdmin() || isMe(resource.data.uid);
+    }
+
+    // ---------- RICHIESTE ----------
+
+    // L'ID e' obbligato (tipo, persona, libro): niente doppioni e
+    // niente raffiche di richieste uguali.
+    function idGiusto(richiestaId, data) {
+      return data.tipo == 'nuovo_libro'
+        || richiestaId == (data.get('restituzione', false) == true ? 'restituzione' : data.tipo)
+             + '_' + mioUid() + '_' + data.libroId;
+    }
+
+    function propostaValida(d) {
+      return d is map
+        && d.keys().hasOnly(['titolo', 'autore', 'trama', 'genere', 'data_pubblicazione', 'copertina'])
+        && testo(d.titolo, 300) && d.titolo.size() > 0
+        && testo(d.autore, 300) && d.autore.size() > 0
+        && testo(d.get('trama', ''), 5000)
+        && testo(d.get('genere', ''), 100)
+        && testo(d.get('data_pubblicazione', ''), 60)
+        && foto(d.get('copertina', ''));
+    }
+
+    function richiestaValida(richiestaId, data) {
+      return data.richiedente_uid == mioUid()
+        && data.richiedente == io().nome
+        && data.keys().hasOnly(['tipo', 'stato', 'libroId', 'titolo', 'richiedente', 'richiedente_uid',
+             'data', 'scadenza_attuale', 'giorni_richiesti', 'restituzione', 'dati'])
+        && data.tipo in ['prestito', 'proroga', 'nuovo_libro', 'coda']
+        && data.stato == (data.tipo == 'coda' ? 'in_coda' : 'in_attesa')
+        && data.data == request.time
+        && testo(data.get('titolo', ''), 500)
+        && (!('giorni_richiesti' in data)
+            || (data.giorni_richiesti is int && data.giorni_richiesti >= 1 && data.giorni_richiesti <= 60))
+        && (!('restituzione' in data) || (data.restituzione is bool && data.tipo == 'proroga'))
+        && (data.tipo == 'nuovo_libro' ? propostaValida(data.dati) : testo(data.libroId, 300))
+        // Proroga e restituzione: solo per un libro che hai tu.
+        && (data.tipo != 'proroga'
+            || get(/databases/$(database)/documents/libri/$(data.libroId)).data.noleggiato_da_uid == mioUid())
+        && idGiusto(richiestaId, data);
+    }
+
+    match /richieste/{richiestaId} {
+      allow read: if signedIn() && isServerOn();
+      allow create: if isAdmin() || (attivo() && richiestaValida(richiestaId, request.resource.data));
+      // Una richiesta gia' decisa si puo' rifare; decidere spetta all'admin.
+      allow update: if isAdmin()
+        || (attivo() && isMe(resource.data.richiedente_uid)
+            && resource.data.stato in ['approvato', 'rifiutato']
+            && richiestaValida(richiestaId, request.resource.data));
+      allow delete: if isAdmin() || isMe(resource.data.richiedente_uid);
     }
   }
 }
