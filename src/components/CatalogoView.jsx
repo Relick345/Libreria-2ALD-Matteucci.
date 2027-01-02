@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
-  Heart,
   AlertTriangle,
   Clock,
   Check,
@@ -14,11 +13,7 @@ import {
   Shuffle,
   UserRound,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
   BookCheck,
-  ListPlus,
-  ListChecks,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,13 +31,16 @@ import {
   scadenzaLabel,
 } from '../lib/utils';
 import { Avatar } from './Avatar';
-import { BookAuraStage, BookCover } from './BookCover';
+import { BookCard } from './BookCard';
+import { BookCover } from './BookCover';
+import { WishlistHeart } from './WishlistHeart';
 import { StarDisplay } from './StarRating';
 import { BookRoulette } from './BookRoulette';
 import { ShelfHero } from './ShelfHero';
 import { SortMenu } from './SortMenu';
-import { LoanStamp } from './Book3D';
-import { coverNear, flyToBackpack } from '../lib/coverFlight';
+import { useGradualCount } from '../hooks/useGradualCount';
+import { bookGenre, genreColor } from '../lib/genre';
+import { seenBooks } from '../lib/recent';
 
 function loadCatalogViewMode() {
   try {
@@ -61,16 +59,6 @@ const voteFormatter = new Intl.NumberFormat('it-IT', {
 const fmtVote = (n) => voteFormatter.format(Number(n) || 0);
 /** Singolare/plurale: plural(1, 'recensione', 'recensioni') -> 'recensione'. */
 const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
-/** Genere del libro, se presente nei dati (campo `genere` o `categoria`). */
-const bookGenre = (b) => (b?.genere || b?.categoria || '').trim();
-
-const GENRE_COLORS = ['#7C3AED', '#0EA5E9', '#F59E0B', '#10B981', '#E11D48', '#6366F1', '#D97706', '#0891B2'];
-const genreColor = (name) => {
-  let hash = 0;
-  for (const ch of String(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  return GENRE_COLORS[hash % GENRE_COLORS.length];
-};
-
 /** Versione breve per le card: "scade tra 2g", "scaduto da 3g". */
 function scadenzaBreve(scadenza, now) {
   const ms = toMillis(scadenza);
@@ -86,51 +74,6 @@ function scadenzaBreve(scadenza, now) {
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/* Cuore con burst di particelle (solo transform/opacity) quando si salva. */
-function WishlistHeart({ saved, onToggle, className = '', iconSize = 13 }) {
-  const reduce = useReducedMotion();
-  const [burst, setBurst] = useState(0);
-  return (
-    <motion.button
-      type="button"
-      whileTap={reduce ? undefined : { scale: 0.84 }}
-      aria-label={saved ? 'Rimuovi da Da leggere' : 'Salva in Da leggere'}
-      aria-pressed={saved}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!saved && !reduce) setBurst((b) => b + 1);
-        if (!saved) flyToBackpack(coverNear(e.currentTarget));
-        onToggle();
-      }}
-      className={className}
-    >
-      <motion.span
-        animate={saved ? { scale: [1, 1.35, 0.92, 1] } : { scale: 1 }}
-        transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
-        className="inline-flex"
-      >
-        <Heart size={iconSize} strokeWidth={2} className={saved ? 'fill-current' : ''} />
-      </motion.span>
-      {burst > 0 &&
-        [0, 60, 120, 180, 240, 300].map((deg) => {
-          const rad = (deg * Math.PI) / 180;
-          return (
-            <motion.span
-              key={`${burst}-${deg}`}
-              aria-hidden="true"
-              className="heart-particle"
-              style={{ backgroundColor: deg % 120 === 0 ? '#FBBF24' : '#E11D48' }}
-              initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
-              animate={{ x: Math.cos(rad) * 20, y: Math.sin(rad) * 20, scale: 0.2, opacity: 0 }}
-              transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
-              onAnimationComplete={deg === 0 ? () => setBurst(0) : undefined}
-            />
-          );
-        })}
-    </motion.button>
-  );
-}
 
 function GroupHeading({ label, count }) {
   return (
@@ -151,6 +94,8 @@ const SORTS = [
   { id: 'recensioni', label: 'Più discussi' },
   { id: 'anno', label: 'Anno di uscita' },
 ];
+const byTitle = new Intl.Collator('it');
+const NO_STATS = { average: 0, count: 0 };
 const STATUS_GROUPS = ['Disponibili', 'In prestito', 'Scaduti'];
 const statusRank = (b, now) => (b.stato === 'disponibile' ? 0 : isScaduto(b.scadenza, now) ? 2 : 1);
 
@@ -195,8 +140,6 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     return () => seen.disconnect();
   }, []);
   const [roulette, setRoulette] = useState(null); // { pool, pick }
-  // Libri richiesti in questa visita: solo su questi il timbro "cade".
-  const [stampedIds, setStampedIds] = useState(() => new Set());
 
   // Cambiata la scelta, si riparte dal primo risultato e non da meta' lista.
   const choice = [filterStato, sortBy, genreFilter, publisherFilter?.key].join('|');
@@ -246,8 +189,14 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
 
   const statsMap = useMemo(() => {
     const map = new Map();
+    const byBook = new Map();
+    for (const r of reviews) {
+      const list = byBook.get(r.libroId);
+      if (list) list.push(r);
+      else byBook.set(r.libroId, [r]);
+    }
     for (const b of books) {
-      map.set(b.id, computeBookStats(b.id, reviews, b));
+      map.set(b.id, computeBookStats(b.id, byBook.get(b.id) || [], b));
     }
     return map;
   }, [books, reviews]);
@@ -344,9 +293,19 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     return pool[dayIndex % pool.length];
   }, [books, topRatedBooks, now]);
 
-  const inWaitlist = (bookId) =>
-    Array.isArray(waitlist) &&
-    waitlist.some((w) => w.libroId === bookId && w.richiedente_uid === user?.uid);
+  const myPending = useMemo(
+    () =>
+      new Set(
+        requests
+          .filter((r) => r.tipo === 'prestito' && r.stato === 'in_attesa' && r.richiedente_uid === user?.uid)
+          .map((r) => r.libroId)
+      ),
+    [requests, user?.uid]
+  );
+  const myWaitlist = useMemo(
+    () => new Set((waitlist || []).filter((w) => w.richiedente_uid === user?.uid).map((w) => w.libroId)),
+    [waitlist, user?.uid]
+  );
 
   const handleSurpriseMe = () => {
     const readIds = new Set(userData.libri_letti || []);
@@ -362,20 +321,28 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     setRoulette({ pool, pick });
   };
 
+  // Testo di ricerca gia' pulito: si prepara una volta, non a ogni lettera.
+  const searchText = useMemo(
+    () =>
+      new Map(
+        books.map((b) => [
+          b.id,
+          [b.titolo, b.autore, bookGenre(b), ownersMap.get(b.id)?.nome].map(normalizeText).join('\n'),
+        ])
+      ),
+    [books, ownersMap]
+  );
+  // La tastiera risponde subito, la griglia segue appena puo'.
+  const deferredQuery = useDeferredValue(searchQuery);
+
   const filteredBooks = useMemo(() => {
-    const q = normalizeText(searchQuery);
+    const q = normalizeText(deferredQuery);
     const list = books.filter((b) => {
       const owner = ownersMap.get(b.id);
       if (publisherFilter && owner?.key !== publisherFilter.key) return false;
 
       if (genreFilter && bookGenre(b) !== genreFilter) return false;
-      const matchText =
-        !q ||
-        normalizeText(b.titolo).includes(q) ||
-        normalizeText(b.autore).includes(q) ||
-        normalizeText(bookGenre(b)).includes(q) ||
-        normalizeText(owner?.nome).includes(q);
-      if (!matchText) return false;
+      if (q && !searchText.get(b.id).includes(q)) return false;
       if (filterStato === 'disponibili') return b.stato === 'disponibile';
       if (filterStato === 'prestito') return b.stato === 'noleggiato';
       if (filterStato === 'scaduti') return b.stato === 'noleggiato' && isScaduto(b.scadenza, now);
@@ -410,9 +377,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         const yb = parseInt(b.data_pubblicazione, 10) || 0;
         if (yb !== ya) return yb - ya;
       }
-      return (a.titolo || '').localeCompare(b.titolo || '', 'it');
+      return byTitle.compare(a.titolo || '', b.titolo || '');
     });
-  }, [books, ownersMap, publisherFilter, genreFilter, searchQuery, filterStato, sortBy, now, wishlist, statsMap, user?.uid]);
+  }, [books, ownersMap, searchText, publisherFilter, genreFilter, deferredQuery, filterStato, sortBy, now, wishlist, statsMap, user?.uid]);
   // La scheda si sfoglia nello stesso ordine della griglia.
   // Ordinando per disponibilita', un titoletto apre ogni gruppo.
   const groupStart = useMemo(() => {
@@ -429,6 +396,26 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     return starts.size > 1 ? starts : new Map();
   }, [filteredBooks, sortBy, now]);
   const browseIds = useMemo(() => filteredBooks.map((b) => b.id), [filteredBooks]);
+  const [recent, setRecent] = useState(null); // visti di recente, con la ricerca aperta
+  const recentBooks =
+    recent && !searchQuery ? recent.map((id) => books.find((b) => b.id === id)).filter(Boolean) : [];
+  const { count: shownCount, complete } = useGradualCount(filteredBooks.length);
+  const shownBooks = complete ? filteredBooks : filteredBooks.slice(0, shownCount);
+
+  // Sempre lo stesso oggetto: le card non si ridisegnano per niente.
+  const latest = useRef({});
+  latest.current = { onSelectBook, browseIds, toggleWishlist, toggleWaitlist, richiediPrestito };
+  const cardActions = useMemo(
+    () => ({
+      open: (id) => latest.current.onSelectBook(id, latest.current.browseIds),
+      save: (id) => latest.current.toggleWishlist(id),
+      queue: (id) => latest.current.toggleWaitlist(id),
+      request: (id) => latest.current.richiediPrestito(id),
+      filterByOwner: (owner) =>
+        setPublisherFilter((prev) => (prev?.key === owner.key ? null : { key: owner.key, name: owner.nome })),
+    }),
+    []
+  );
 
   if (books.length === 0) {
     if (dataError) {
@@ -584,6 +571,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               aria-label="Cerca nel catalogo"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onFocus={() => setRecent(seenBooks(user?.uid))}
+              onBlur={() => setRecent(null)}
               placeholder="Titolo o autore"
               className="w-full min-h-[44px] rounded-xl sm:rounded-2xl bg-[var(--bg-card-solid)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] shadow-[var(--shadow-card)] pl-9 sm:pl-10 pr-12 py-2 sm:py-2.5 text-sm sm:text-base font-medium focus:outline-2 focus:outline-[var(--brand)]"
             />
@@ -601,18 +590,42 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 /
               </kbd>
             )}
+            {recentBooks.length > 0 && (
+              <div className="recent-books" role="group" aria-label="Visti di recente">
+                <p className="px-1 text-caption font-bold text-[var(--ink-secondary)]">Visti di recente</p>
+                <div className="mt-1.5 flex gap-2.5 overflow-x-auto hide-scrollbar">
+                  {recentBooks.map((b, i) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      style={{ animationDelay: `${i * 30}ms` }}
+                      // Il campo tiene il fuoco: il tocco arriva al libro.
+                      onPointerDown={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        searchInputRef.current?.blur();
+                        onSelectBook(b.id);
+                      }}
+                      aria-label={`Riapri ${b.titolo}`}
+                      className="card-enter w-14 shrink-0 btn-press"
+                    >
+                      <BookCover src={b.copertina} title={b.titolo} author={b.autore} genre={bookGenre(b)} compact className="w-full aspect-[2/3] rounded-md" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
             onClick={handleSurpriseMe}
             aria-label="Consigliami un libro a sorpresa"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-4 rounded-xl sm:rounded-2xl btn-brand text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+            className="tap-spring inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-4 rounded-xl sm:rounded-2xl btn-brand text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
           >
             <Shuffle size={14} strokeWidth={2.1} aria-hidden="true" />
             <span>Consigliami</span>
-          </motion.button>
+          </button>
 
           {/* Grid / List View Switcher (desktop) */}
           <div
@@ -892,7 +905,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         </div>
       ) : viewMode === 'list' ? (
         <div className="space-y-2.5 sm:space-y-3">
-          {filteredBooks.map((b) => {
+          {shownBooks.map((b) => {
             const stats = statsMap.get(b.id) || { average: 0, count: 0 };
             const owner = ownersMap.get(b.id);
             const borrower =
@@ -900,13 +913,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 ? resolveUser(b.noleggiato_da_uid, b.noleggiato_da, null, null, usersMap)
                 : null;
             const scaduto = b.stato === 'noleggiato' && isScaduto(b.scadenza, now);
-            const giaRichiesto = requests.some(
-              (r) =>
-                r.tipo === 'prestito' &&
-                r.libroId === b.id &&
-                r.richiedente_uid === user?.uid &&
-                r.stato === 'in_attesa'
-            );
+            const giaRichiesto = myPending.has(b.id);
             const isSaved = wishlist.includes(b.id);
 
             return (
@@ -914,7 +921,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
               <article
                 onClick={() => onSelectBook(b.id, browseIds)}
-                className={`surface-card-interactive p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
+                className={`surface-card-interactive book-row p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
                 }`}
               >
@@ -1022,212 +1029,35 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5">
-          {filteredBooks.map((b, idx) => {
-            const stats = statsMap.get(b.id) || { average: 0, count: 0 };
+          {shownBooks.map((b, idx) => {
+            const stats = statsMap.get(b.id) || NO_STATS;
             const owner = ownersMap.get(b.id);
-            const borrower =
-              b.stato === 'noleggiato'
-                ? resolveUser(b.noleggiato_da_uid, b.noleggiato_da, null, null, usersMap)
-                : null;
             const scaduto = b.stato === 'noleggiato' && isScaduto(b.scadenza, now);
-            const giaRichiesto = requests.some(
-              (r) =>
-                r.tipo === 'prestito' &&
-                r.libroId === b.id &&
-                r.richiedente_uid === user?.uid &&
-                r.stato === 'in_attesa'
-            );
-            const isSaved = wishlist.includes(b.id);
-            const enterDelay = idx < 8 ? Math.min(idx * 0.035, 0.24) : 0;
-
             return (
               <React.Fragment key={b.id}>
-              {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
-              <motion.article
-                initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={reduceMotion ? { duration: 0 } : { duration: 0.3, delay: enterDelay, ease: [0.23, 1, 0.32, 1] }}
-                onClick={() => onSelectBook(b.id, browseIds)}
-                className={`surface-card-interactive flex flex-col overflow-hidden cursor-pointer group ${
-                  scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
-                }`}
-              >
-                <BookAuraStage
-                  src={b.copertina}
-                  title={b.titolo}
-                  author={b.autore}
-                      genre={bookGenre(b)}
+                {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
+                <BookCard
+                  book={b}
+                  average={stats.average}
+                  count={stats.count}
+                  ownerKey={owner?.key}
+                  ownerName={owner?.nome}
+                  ownerAvatar={owner?.avatar}
+                  borrowerName={
+                    b.stato === 'noleggiato'
+                      ? resolveUser(b.noleggiato_da_uid, b.noleggiato_da, null, null, usersMap).nome
+                      : null
+                  }
+                  scaduto={scaduto}
+                  scadenza={b.stato === 'noleggiato' ? scadenzaBreve(b.scadenza, now) : ''}
+                  giaRichiesto={myPending.has(b.id)}
+                  isSaved={wishlist.includes(b.id)}
+                  inCoda={myWaitlist.has(b.id)}
+                  isMine={b.noleggiato_da_uid === user?.uid}
+                  order={idx < 8 ? idx : complete ? 0 : -1}
                   eager={idx < 4}
-                  className="pt-9 pb-3.5 px-2.5 sm:pt-10 sm:pb-5 sm:px-5"
-                  coverClassName="w-[96px] sm:w-32 aspect-[2/3] rounded-lg sm:rounded-xl"
-                >
-                  <WishlistHeart
-                    saved={isSaved}
-                    onToggle={() => toggleWishlist(b.id)}
-                    iconSize={13}
-                    className={`heart-chip absolute top-0.5 left-0.5 sm:top-1 sm:left-1 z-20 w-11 h-11 rounded-full flex items-center justify-center ${
-                      isSaved ? 'text-white' : 'text-[var(--ink-secondary)] hover:text-[#E11D48]'
-                    }`}
-                  />
-
-                  <motion.div
-                    key={b.stato + (scaduto ? '-scaduto' : '')}
-                    initial={reduceMotion ? false : { scale: 0.7, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-                    className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-20"
-                  >
-                    {b.stato === 'disponibile' ? (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-micro sm:text-caption font-bold shadow-xs backdrop-blur-xs">
-                        <Check size={9} strokeWidth={2.5} />
-                        <span className="hidden sm:inline">Disponibile</span>
-                        <span className="sm:hidden">Libero</span>
-                      </span>
-                    ) : scaduto ? (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#DC2626] text-white text-micro sm:text-caption font-bold shadow-xs">
-                        <AlertTriangle size={9} strokeWidth={2.3} />
-                        Scaduto
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--warn-soft)] text-[var(--warn-text)] text-micro sm:text-caption font-bold shadow-xs backdrop-blur-xs">
-                        <Clock size={9} strokeWidth={2.1} />
-                        <span className="hidden sm:inline">In prestito</span>
-                        <span className="sm:hidden">Prestato</span>
-                      </span>
-                    )}
-                  </motion.div>
-                  {giaRichiesto && (
-                    <LoanStamp fresh={stampedIds.has(b.id)} className="loan-stamp-card" />
-                  )}
-                </BookAuraStage>
-
-                <div className="p-2.5 sm:p-5 pt-1.5 sm:pt-3 flex flex-col flex-1">
-                  <h2
-                    title={b.titolo}
-                    className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 md:line-clamp-3"
-                  >
-                    {b.titolo}
-                  </h2>
-                  <p
-                    title={b.autore}
-                    className="mt-0.5 sm:mt-1 text-micro sm:text-xs font-medium text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2"
-                  >
-                    {joinMeta(b.autore, b.data_pubblicazione)}
-                  </p>
-
-                  {bookGenre(b) && (
-                    <span className="mt-1.5 inline-flex items-center gap-1 self-start max-w-full px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-micro sm:text-micro font-bold text-[var(--ink-secondary)]">
-                      <span aria-hidden="true" style={{ backgroundColor: genreColor(bookGenre(b)) }} className="w-1.5 h-1.5 rounded-full shrink-0" />
-                      <span className="truncate">{bookGenre(b)}</span>
-                    </span>
-                  )}
-
-                  {/* Publisher attribution row (visible on mobile & desktop, clickable to filter) */}
-                  {owner && (
-                    <button
-                      type="button"
-                      onClick={(e) => handleSelectPublisher(e, owner)}
-                      title={`Pubblicato da ${owner.nome} — clicca per filtrare`}
-                      className="-mt-1 -mb-2.5 inline-flex items-center gap-1.5 min-h-[44px] text-left max-w-full group/pub hover:text-[var(--brand-soft-text)] transition-colors"
-                    >
-                      <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
-                      <span className="text-micro sm:text-caption text-[var(--ink-muted)] truncate">
-                        <span className="hidden sm:inline">Pubblicato da </span>
-                        <span className="sm:hidden">di </span>
-                        <strong className="font-semibold text-[var(--ink-secondary)] group-hover/pub:text-[var(--brand-soft-text)]">
-                          {owner.nome}
-                        </strong>
-                      </span>
-                    </button>
-                  )}
-
-                  <div className="mt-1.5 sm:mt-2.5">
-                    <StarDisplay rating={stats.average} count={stats.count} size="xs" />
-                  </div>
-
-                  {b.trama && (
-                    <p className="hidden sm:line-clamp-2 lg:line-clamp-3 mt-2.5 text-xs text-[var(--ink-muted)] leading-relaxed text-pretty">
-                      {b.trama}
-                    </p>
-                  )}
-
-                  <div className="mt-auto pt-2.5 sm:pt-4">
-                    {b.stato === 'disponibile' ? (
-                      <motion.button
-                        type="button"
-                        whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-                        disabled={giaRichiesto || requestingId === b.id}
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          setRequestingId(b.id);
-                          try {
-                            const cover = coverNear(e.currentTarget);
-                            await richiediPrestito(b.id);
-                            setStampedIds((prev) => new Set(prev).add(b.id));
-                            // Prima il timbro, poi il libro va nello zaino.
-                            setTimeout(() => flyToBackpack(cover), 620);
-                          } catch (err) {
-                            toast.error(err.message || "Errore durante l'invio della richiesta.");
-                          } finally {
-                            setRequestingId(null);
-                          }
-                        }}
-                        className={`w-full min-h-[44px] py-2 sm:py-2.5 px-2.5 rounded-xl sm:rounded-xl text-[12.5px] sm:text-sm font-semibold ${
-                          giaRichiesto
-                            ? 'bg-[var(--bg-subtle)] text-[var(--ink-muted)] cursor-not-allowed'
-                            : 'btn-brand'
-                        }`}
-                      >
-                        {giaRichiesto ? (
-                          'In attesa'
-                        ) : requestingId === b.id ? (
-                          'Invio...'
-                        ) : (
-                          <>
-                            <span className="sm:hidden">Richiedi</span>
-                            <span className="hidden sm:inline">Richiedi prestito</span>
-                          </>
-                        )}
-                      </motion.button>
-                    ) : (
-                      <>
-                      <div
-                        className={`rounded-lg sm:rounded-xl px-2 py-1.5 sm:px-2.5 sm:py-2 flex flex-col sm:flex-row md:flex-wrap sm:items-center justify-between gap-0.5 sm:gap-2 text-micro sm:text-xs ${
-                          scaduto
-                            ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
-                            : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
-                        }`}
-                      >
-                        <span title={borrower?.nome || 'In lettura'} className="font-semibold truncate md:whitespace-normal">
-                          {borrower?.nome || 'In lettura'}
-                        </span>
-                        <span className="font-extrabold tabular-nums shrink-0 text-right leading-tight">
-                          {scadenzaBreve(b.scadenza, now)}
-                        </span>
-                      </div>
-                      {b.noleggiato_da_uid !== user?.uid && (
-                        <motion.button
-                          type="button"
-                          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleWaitlist(b.id);
-                          }}
-                          className={`mt-2 w-full min-h-[44px] py-2 sm:py-2 px-2.5 rounded-xl sm:rounded-xl text-caption sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
-                            inWaitlist(b.id)
-                              ? 'bg-[var(--brand-soft)] text-[var(--brand-soft-text)]'
-                              : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
-                          }`}
-                        >
-                          {inWaitlist(b.id) ? <ListChecks size={13} strokeWidth={2.1} /> : <ListPlus size={13} strokeWidth={2.1} />}
-                          {inWaitlist(b.id) ? 'Sei in coda' : 'Mettiti in coda'}
-                        </motion.button>
-                      )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </motion.article>
+                  actions={cardActions}
+                />
               </React.Fragment>
             );
           })}

@@ -33,17 +33,23 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
 
   /** Distanza dal centro, per la strada piu' corta attorno all'anello. */
   const distance = useCallback((i, p) => mod(i - p + n / 2, n) - n / 2, [n]);
-  const gap = () => (stageRef.current?.offsetWidth >= 560 ? 132 : 84);
+  // Distanza fra i libri: si ricalcola quando cambia la larghezza, non a
+  // ogni frame (misurare costringe il telefono a rifare i conti).
+  const gapRef = useRef(window.innerWidth >= 608 ? 132 : 84);
 
   const paint = useCallback(
     (p) => {
-      const step = gap();
+      const step = gapRef.current;
       // Il punto in cui un libro passa da un capo all'altro: li' e' invisibile.
       const edge = Math.min(n / 2, 3.4);
       slotsRef.current.slice(0, n).forEach((el, i) => {
         if (!el) return;
         const d = distance(i, p);
         const far = Math.abs(d);
+        if (far >= edge) {
+          if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden';
+          return;
+        }
         const near = Math.min(far, 1);
         const side = Math.sign(d) * near;
         el.style.transform =
@@ -51,7 +57,7 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
           `rotateY(${side * -34}deg) scale(${1.16 - near * 0.2})`;
         el.style.opacity = String(Math.max(0, Math.min(1, (edge - far) / 0.4)));
         el.style.zIndex = String(50 - Math.round(far * 10));
-        el.style.visibility = far >= edge ? 'hidden' : 'visible';
+        el.style.visibility = 'visible';
       });
     },
     [distance, n]
@@ -64,7 +70,10 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
     setActive(0);
     paint(0);
     const el = stageRef.current;
-    const onResize = new ResizeObserver(() => paint(pos.get()));
+    const onResize = new ResizeObserver(([entry]) => {
+      gapRef.current = entry.contentRect.width >= 560 ? 132 : 84;
+      paint(pos.get());
+    });
     if (el) onResize.observe(el);
     const stop = pos.on('change', paint);
     return () => {
@@ -146,7 +155,7 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
     d.v = d.v * 0.6 + ((e.clientX - d.lastX) / dt) * 0.4;
     d.lastX = e.clientX;
     d.lastT = e.timeStamp;
-    const p = d.from - (e.clientX - d.x) / gap();
+    const p = d.from - (e.clientX - d.x) / gapRef.current;
     pos.set(p);
     const nearest = mod(Math.round(p), n);
     if (nearest !== active) {
@@ -159,7 +168,7 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
     dragRef.current = null;
     if (!d || d.from === null) return;
     draggedAtRef.current = Date.now();
-    const speed = e.type === 'pointerup' && e.timeStamp - d.lastT < 80 ? -d.v / gap() : 0; // libri al ms
+    const speed = e.type === 'pointerup' && e.timeStamp - d.lastT < 80 ? -d.v / gapRef.current : 0; // libri al ms
     const now = pos.get();
     // Un colpo veloce porta al libro dopo, uno solo: mai lontano a caso.
     const flick = Math.abs(speed) > 0.003;
@@ -235,15 +244,15 @@ export function ShelfHero({ books, statsMap, genreOf, genreColor, formatVote, on
         ))}
       </div>
 
-      <div className="shelf-caption" aria-live="polite">
-        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+      <div className="shelf-caption tab-stack" aria-live="polite">
+        <AnimatePresence initial={false} custom={direction}>
           <motion.div
             key={current.id}
             custom={direction}
             variants={{
-              enter: (dir) => ({ opacity: 0, x: reduce ? 0 : dir * 28 }),
-              show: { opacity: 1, x: 0 },
-              exit: (dir) => ({ opacity: 0, x: reduce ? 0 : dir * -28 }),
+              enter: (dir) => ({ opacity: 0, transform: `translateX(${reduce ? 0 : dir * 28}px)` }),
+              show: { opacity: 1, transform: 'translateX(0px)' },
+              exit: (dir) => ({ opacity: 0, transform: `translateX(${reduce ? 0 : dir * -28}px)` }),
             }}
             initial="enter"
             animate="show"
