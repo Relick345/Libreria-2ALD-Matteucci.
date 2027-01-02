@@ -17,6 +17,9 @@ import {
   browserSessionPersistence,
   signOut,
   updateProfile,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  verifyBeforeUpdateEmail,
   sendPasswordResetEmail,
   sendEmailVerification,
   applyActionCode,
@@ -36,6 +39,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   query,
   where,
@@ -97,6 +101,9 @@ if (EMULATOR) connectFirestoreEmulator(db, '127.0.0.1', 8088);
 const popupOAccountFinto = EMULATOR
   ? () => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify(window.__googleFinto)))
   : signInWithPopup;
+const riconfermaConGoogle = EMULATOR
+  ? (user) => reauthenticateWithCredential(user, GoogleAuthProvider.credential(JSON.stringify(window.__googleFinto)))
+  : reauthenticateWithPopup;
 
 export {
   GoogleAuthProvider,
@@ -113,6 +120,9 @@ export {
   browserSessionPersistence,
   signOut,
   updateProfile,
+  reauthenticateWithCredential,
+  riconfermaConGoogle as reauthenticateWithPopup,
+  verifyBeforeUpdateEmail,
   sendPasswordResetEmail,
   sendEmailVerification,
   applyActionCode,
@@ -126,6 +136,7 @@ export {
   addDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   query,
   where,

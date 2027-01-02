@@ -13,6 +13,7 @@ import {
   Check,
   Palette,
   MailCheck,
+  KeyRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
@@ -26,7 +27,7 @@ export function ProfileModal({ open, onClose, pwa }) {
     books,
     reviews,
     saveProfile,
-    resendVerificationEmail,
+    openPasswordSetup,
     linkGoogleAccount,
     wishlist,
   } = useLibrary();
@@ -59,7 +60,9 @@ export function ProfileModal({ open, onClose, pwa }) {
   const myReviewsCount = reviews.filter((r) => r.uid === user.uid).length;
   const myLoansCount = books.filter((b) => b.noleggiato_da_uid === user.uid).length;
   const myPublishedCount = books.filter((b) => b.caricato_da_uid === user.uid).length;
-  const hasGoogleLinked = Boolean(user.providerData?.some((p) => p.providerId === 'google.com'));
+  const providerIds = (user.providerData || []).map((p) => p.providerId);
+  const hasGoogleLinked = providerIds.includes('google.com');
+  const canAddPassword = hasGoogleLinked && !providerIds.includes('password');
 
   const handleFileChange = (e) => {
     const picked = e.target.files?.[0];
@@ -110,7 +113,7 @@ export function ProfileModal({ open, onClose, pwa }) {
             type="button"
             onClick={onClose}
             aria-label="Chiudi profilo"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center btn-press"
+            className="w-11 h-11 -mr-2 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center justify-center btn-press"
           >
             <X size={17} strokeWidth={1.75} />
           </button>
@@ -253,19 +256,11 @@ export function ProfileModal({ open, onClose, pwa }) {
                 <label htmlFor="profile-email" className="text-xs font-semibold text-[var(--ink-secondary)]">
                   Email account
                 </label>
-                {user.emailVerified ? (
+                {user.emailVerified && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--ok-soft)] text-[var(--ok-text)] text-micro font-bold">
                     <MailCheck size={11} strokeWidth={2.2} />
                     Verificata
                   </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => resendVerificationEmail().catch((err) => toast.error(err.message))}
-                    className="py-3.5 -my-3.5 text-caption font-bold text-[var(--brand-soft-text)] hover:underline"
-                  >
-                    Invia link di verifica
-                  </button>
                 )}
               </div>
               <input
@@ -314,6 +309,20 @@ export function ProfileModal({ open, onClose, pwa }) {
               </button>
             )}
           </div>
+
+          {canAddPassword && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openPasswordSetup();
+              }}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3.5 rounded-xl bg-[var(--bg-card-solid)] border border-[var(--border-input)] text-sm font-semibold text-[var(--ink-primary)] btn-press"
+            >
+              <KeyRound size={16} strokeWidth={1.85} aria-hidden="true" />
+              Aggiungi una password
+            </button>
+          )}
 
           {pwa?.isStandalone ? (
             <div className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] font-semibold text-xs">

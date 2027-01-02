@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Radio, X, Eye, BookOpen, ShieldAlert, Ghost } from 'lucide-react';
+import { toast } from 'sonner';
 import { useLibrary } from '../../hooks/useLibrary';
 import { toMillis, isScaduto, tempoRimanente } from '../../lib/utils';
 import { Avatar } from '../Avatar';
@@ -87,8 +88,72 @@ export function RadarModal({ open, onClose }) {
   );
 }
 
+/** Compagno con email sbagliata e password persa: unica via per rientrare. */
+function FixEmail({ target }) {
+  const { correggiEmailProfilo } = useLibrary();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="min-h-[44px] -my-2 text-xs font-semibold text-[var(--brand-soft-text)]"
+      >
+        Correggi l’email
+      </button>
+    );
+  }
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        try {
+          await correggiEmailProfilo(target.id, email);
+          setOpen(false);
+        } catch (err) {
+          toast.error(err.message);
+        } finally {
+          setSaving(false);
+        }
+      }}
+      className="space-y-2"
+    >
+      <label htmlFor="fix-email" className="block text-xs text-[var(--ink-secondary)] leading-relaxed">
+        Usala se {target.nome} ha un’email sbagliata e non ricorda la password. Poi si iscrive di nuovo con questa e
+        ritrova il suo profilo.
+      </label>
+      <input
+        id="fix-email"
+        type="email"
+        required
+        autoCapitalize="none"
+        placeholder="Email giusta"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className="w-full rounded-xl field-input px-3.5 min-h-[48px] text-base"
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="flex-1 min-h-[44px] rounded-xl bg-[var(--bg-card-solid)] text-xs font-semibold"
+        >
+          Annulla
+        </button>
+        <button type="submit" disabled={saving} className="flex-1 min-h-[44px] rounded-xl btn-brand text-xs font-semibold disabled:opacity-60">
+          {saving ? 'Salvataggio…' : 'Salva email'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function SguardoDivinoModal({ uid, onClose }) {
-  const { users, books, bannedDevices, now } = useLibrary();
+  const { users, books, bannedDevices, now, isGod } = useLibrary();
   const target = users.find((u) => u.id === uid);
 
   useEffect(() => {
@@ -142,8 +207,9 @@ export function SguardoDivinoModal({ uid, onClose }) {
         <div className="mt-5 rounded-2xl bg-[var(--bg-subtle)] p-4 text-sm space-y-2.5">
           <div className="flex justify-between gap-4">
             <span className="text-[var(--ink-secondary)] font-medium">Email</span>
-            <span className="font-semibold text-[var(--ink-primary)] truncate">{target.email}</span>
+            <span className="font-semibold text-[var(--ink-primary)] truncate">{target.email || 'Non c’è'}</span>
           </div>
+          {isGod && <FixEmail key={uid} target={target} />}
           <div className="flex justify-between gap-4">
             <span className="text-[var(--ink-secondary)] font-medium">Ruolo attuale</span>
             <span className="uppercase text-xs font-bold px-2 py-0.5 rounded bg-[var(--brand-soft)] text-[var(--brand-soft-text)]">

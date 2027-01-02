@@ -1,16 +1,14 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Search,
   X,
   Heart,
-  ArrowUpDown,
   AlertTriangle,
   Clock,
   Check,
   BookX,
   Star,
-  ChevronDown,
   LayoutGrid,
   List,
   Shuffle,
@@ -32,6 +30,7 @@ import {
   normalizeText,
   resolveUser,
   toMillis,
+  joinMeta,
   waitlistPosition,
   restituzioneInAttesa,
   scadenzaLabel,
@@ -40,6 +39,8 @@ import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { StarDisplay } from './StarRating';
 import { BookRoulette } from './BookRoulette';
+import { ShelfHero } from './ShelfHero';
+import { SortMenu } from './SortMenu';
 import { LoanStamp } from './Book3D';
 import { coverNear, flyToBackpack } from '../lib/coverFlight';
 
@@ -86,24 +87,6 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function ScrambleText({ text }) {
-  const [out, setOut] = useState(text);
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setOut(text); return; }
-    const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#*';
-    let frame = 0;
-    const id = setInterval(() => {
-      frame += 1;
-      const solved = Math.floor(frame / 2);
-      setOut(text.split('').map((c, i) => (c === ' ' || i < solved ? c : glyphs[Math.floor(Math.random() * glyphs.length)])).join(''));
-      if (solved >= text.length) { setOut(text); clearInterval(id); }
-    }, 28);
-    return () => clearInterval(id);
-  }, [text]);
-  return <span>{out}</span>;
-}
-
-
 /* Cuore con burst di particelle (solo transform/opacity) quando si salva. */
 function WishlistHeart({ saved, onToggle, className = '', iconSize = 13 }) {
   const reduce = useReducedMotion();
@@ -149,280 +132,27 @@ function WishlistHeart({ saved, onToggle, className = '', iconSize = 13 }) {
   );
 }
 
-/* Vetrina scaffale: loop infinito continuo (3 copie della lista).
-   Il centro resta SEMPRE nella copia centrale: appena lo scroll entra
-   in una copia laterale (nearest fuori da [n, 2n)) scrollLeft viene
-   corretto di esattamente una serie DURANTE lo scroll, senza
-   animazione e senza aspettare che si fermi. Il contenuto e'
-   identico pixel per pixel, quindi il riposizionamento e' invisibile
-   e si puo' scorrere all'infinito in entrambe le direzioni, anche
-   con soli 3 libri. Niente parallax verticale sul track (faceva
-   "galleggiare" lo scaffale mentre la pagina scorreva). */
-function ShelfHero({ books, statsMap, onSelectBook }) {
-  const items = useMemo(() => books.slice(0, 7), [books]);
-  const n = items.length;
-  const rendered = useMemo(() => [...items, ...items, ...items], [items]);
-  const trackRef = useRef(null);
-  const [activeIdx, setActiveIdx] = useState(n); // prima copia centrale
-  const activeIdxRef = useRef(n);
-  const idsKey = items.map((b) => b.id).join('|');
-  // Geometria misurata: passo tra due libri e larghezza di una serie.
-  // Il libro i e' centrato a scrollLeft = i * step (il padding
-  // laterale del track e' calc(50% - meta' libro)).
-  const geomRef = useRef({ step: 0, series: 0 });
-  const rafRef = useRef(0);
-  // Scroll programmatico (click su libro laterale / puntini): durante
-  // l'animazione smooth NON si riposiziona (l'animazione punta a un
-  // scrollLeft assoluto: correggerlo a meta' la farebbe tornare
-  // indietro oscillando). A fine animazione si normalizza in silenzio.
-  const programmaticRef = useRef(null); // { targetLeft, timer }
-
-  const measure = useCallback(() => {
-    const el = trackRef.current;
-    if (!el || el.children.length < 2 || n === 0) return geomRef.current;
-    const step = el.children[1].offsetLeft - el.children[0].offsetLeft;
-    if (step > 0) geomRef.current = { step, series: step * n };
-    return geomRef.current;
-  }, [n]);
-
-  const setActive = useCallback((idx) => {
-    if (activeIdxRef.current === idx) return;
-    activeIdxRef.current = idx;
-    setActiveIdx(idx);
-  }, []);
-
-  const finishProgrammatic = useCallback(() => {
-    const prog = programmaticRef.current;
-    if (!prog) return;
-    clearTimeout(prog.timer);
-    programmaticRef.current = null;
-    const el = trackRef.current;
-    if (!el) return;
-    // Normalizza: se siamo atterrati in una copia laterale, salta
-    // alla copia centrale equivalente (contenuto identico).
-    const { series } = measure();
-    const idx = activeIdxRef.current;
-    if (series > 0 && (idx < n || idx >= 2 * n)) {
-      el.scrollLeft += idx < n ? series : -series;
-      setActive(idx < n ? idx + n : idx - n);
-    }
-  }, [measure, n, setActive]);
-
-  const centerOn = useCallback((idx, behavior = 'smooth') => {
-    const el = trackRef.current;
-    if (!el) return;
-    const { step } = measure();
-    if (!step) return;
-    const targetLeft = idx * step;
-    if (behavior === 'auto' || prefersReducedMotion()) {
-      if (programmaticRef.current) {
-        clearTimeout(programmaticRef.current.timer);
-        programmaticRef.current = null;
-      }
-      el.scrollTo({ left: targetLeft, behavior: 'auto' });
-      setActive(idx);
-      return;
-    }
-    if (programmaticRef.current) clearTimeout(programmaticRef.current.timer);
-    programmaticRef.current = {
-      targetLeft,
-      // Fallback se scrollend non arriva (Safari vecchi, animazione
-      // interrotta senza eventi): normalizza comunque.
-      timer: setTimeout(finishProgrammatic, 800),
-    };
-    el.scrollTo({ left: targetLeft, behavior: 'smooth' });
-  }, [measure, setActive, finishProgrammatic]);
-
-  /* Percorso piu' breve attraverso il loop: per mostrare il libro in
-     posizione pos si sceglie la copia (pos, pos+n, pos+2n) piu'
-     vicina al libro attivo. Es. attivo ultimo, puntino sul primo:
-     si va avanti di uno (copia destra), non indietro di n-1. */
-  const goToPos = useCallback((pos) => {
-    const current = activeIdxRef.current;
-    const candidates = [pos, pos + n, pos + 2 * n];
-    const target = candidates.reduce((best, c) =>
-      Math.abs(c - current) < Math.abs(best - current) ? c : best
-    );
-    centerOn(target);
-  }, [centerOn, n]);
-
-  // Posizione iniziale (e a ogni cambio lista): primo libro della copia
-  // centrale esattamente al centro, cosi' a sinistra si vede l'ultimo.
-  useLayoutEffect(() => {
-    if (n < 3) return;
-    measure();
-    setActive(n);
-    centerOn(n, 'auto');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey, n]);
-
-  // Al ridimensionamento ricentra il libro attivo senza animazione
-  // (il passo cambia tra mobile e desktop).
-  useEffect(() => {
-    let t;
-    const onResize = () => {
-      clearTimeout(t);
-      t = setTimeout(() => { measure(); centerOn(activeIdxRef.current, 'auto'); }, 120);
-    };
-    window.addEventListener('resize', onResize);
-    return () => { clearTimeout(t); window.removeEventListener('resize', onResize); };
-  }, [centerOn, measure]);
-
-  // Fine dello scroll programmatico: scrollend dove disponibile.
-  useEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    const onScrollEnd = () => finishProgrammatic();
-    el.addEventListener('scrollend', onScrollEnd);
-    return () => el.removeEventListener('scrollend', onScrollEnd);
-  }, [finishProgrammatic]);
-
-  useEffect(() => () => {
-    cancelAnimationFrame(rafRef.current);
-    if (programmaticRef.current) clearTimeout(programmaticRef.current.timer);
-  }, []);
-
-  /* onScroll leggerissimo: un rAF al massimo per frame, calcolo O(1)
-     (niente scansione dei figli), setState solo se cambia il libro
-     attivo. Il riposizionamento avviene qui, durante lo scroll. */
-  const onScroll = () => {
-    if (rafRef.current) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = 0;
-      const el = trackRef.current;
-      if (!el || n === 0) return;
-      const { step, series } = geomRef.current.step ? geomRef.current : measure();
-      if (!step) return;
-      let sl = el.scrollLeft;
-
-      if (programmaticRef.current) {
-        // Animazione verso un target: aggiorna solo l'attivo; quando
-        // siamo arrivati (o quasi) normalizza la copia.
-        setActive(Math.max(0, Math.min(3 * n - 1, Math.round(sl / step))));
-        if (Math.abs(sl - programmaticRef.current.targetLeft) < 1.5) finishProgrammatic();
-        return;
-      }
-
-      // Entrati in una copia laterale: correggi di una serie esatta.
-      // Le soglie sono a meta' passo dal confine della copia centrale,
-      // cosi' il viewport non include mai le estremita' del track
-      // (niente zone vuote, contenuto identico dopo la correzione).
-      if (sl < (n - 0.5) * step) {
-        el.scrollLeft = sl + series;
-        sl += series;
-      } else if (sl > (2 * n - 0.5) * step) {
-        el.scrollLeft = sl - series;
-        sl -= series;
-      }
-      setActive(Math.round(sl / step));
-    });
-  };
-
-  // Se l'utente afferra il track (o usa la rotella) durante uno scroll
-  // programmatico, l'animazione e' sua: riattiva subito il loop.
-  const cancelProgrammatic = () => {
-    if (!programmaticRef.current) return;
-    clearTimeout(programmaticRef.current.timer);
-    programmaticRef.current = null;
-  };
-
-  if (n < 3) return null;
-  const activePos = ((activeIdx % n) + n) % n;
-  const current = items[activePos];
-  const stats = statsMap.get(current.id) || { average: 0, count: 0 };
-  const genere = bookGenre(current);
-
+function GroupHeading({ label, count }) {
   return (
-    <section
-      aria-roledescription="carosello"
-      aria-label="Vetrina: i libri più amati dalla classe"
-      className="shelf-hero text-white px-0 pt-2.5 pb-1 sm:pt-5 sm:pb-4 -mx-1 sm:mx-0"
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-16 left-1/4 w-56 h-56 rounded-full opacity-40"
-      >
-        <div className="w-full h-full rounded-full" style={{ background: 'radial-gradient(circle, rgba(251,191,36,.5), transparent 68%)' }} />
-      </div>
-      <div className="relative px-4 sm:px-6 flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-micro sm:text-caption font-extrabold uppercase tracking-[0.18em] text-amber-300">Lo scaffale della classe</p>
-          <h2 className="font-display text-base sm:text-2xl font-bold leading-tight truncate">I più amati in 2ALD</h2>
-        </div>
-        <span aria-hidden="true" className="text-caption font-bold text-white/70 tabular-nums shrink-0">{activePos + 1} / {n}</span>
-      </div>
-      <div
-        ref={trackRef}
-        onScroll={onScroll}
-        onPointerDown={cancelProgrammatic}
-        onWheel={cancelProgrammatic}
-        className="shelf-track relative mt-1.5 sm:mt-3 flex gap-3 sm:gap-5 overflow-x-auto overscroll-x-contain hide-scrollbar px-[calc(50%-40px)] sm:px-[calc(50%-62px)] pt-3 pb-1.5 sm:pt-[18px] sm:pb-2"
-      >
-        {rendered.map((b, i) => {
-          const dist = i - activeIdx;
-          const isActive = dist === 0;
-          const clamped = Math.max(-2, Math.min(2, dist));
-          return (
-            <button
-              key={`${Math.floor(i / n)}-${b.id}`}
-              type="button"
-              tabIndex={Math.abs(dist) <= 1 ? 0 : -1}
-              aria-hidden={Math.abs(dist) > 2 || undefined}
-              onClick={() => (isActive ? onSelectBook(b.id) : goToPos(i % n))}
-              aria-label={isActive ? `Apri la scheda di ${b.titolo}` : `Mostra ${b.titolo}`}
-              title={b.titolo}
-              className="shelf-item shrink-0 w-[80px] sm:w-[124px] rounded-lg sm:rounded-xl focus-visible:outline-2 focus-visible:outline-amber-300"
-              style={{
-                transform: `perspective(700px) rotateY(${clamped * -15}deg) rotate(${clamped * 2}deg) scale(${isActive ? 1.1 : 0.9}) translateY(${isActive ? -5 : Math.abs(clamped) * 4}px)`,
-                opacity: Math.abs(dist) > 2 ? 0.35 : 1,
-                zIndex: 10 - Math.abs(clamped),
-              }}
-            >
-              <BookCover src={b.copertina} title={b.titolo} author={b.autore} genre={bookGenre(b)} eager={Math.abs(dist) <= 2} className="w-full aspect-[2/3] rounded-lg sm:rounded-xl" />
-            </button>
-          );
-        })}
-      </div>
-      <div className="relative mx-6 sm:mx-16 shelf-plank" aria-hidden="true" />
-      <button
-        type="button"
-        onClick={() => onSelectBook(current.id)}
-        aria-label={`Apri la scheda di ${current.titolo} di ${current.autore}`}
-        className="relative mt-1.5 sm:mt-3 w-full px-5 text-center min-h-[40px] sm:min-h-[44px]"
-      >
-        <span className="sr-only">{current.titolo}</span>
-        <span aria-hidden="true" className="block font-display text-[15px] sm:text-xl font-bold leading-snug truncate">
-          <ScrambleText key={current.id} text={current.titolo} />
-        </span>
-        <span className="block text-xs sm:text-sm text-white/75 mt-0.5 truncate">
-          {current.autore}
-          {stats.count ? ` · ★ ${fmtVote(stats.average)} (${stats.count} ${plural(stats.count, 'recensione', 'recensioni')})` : ''}
-          {genere ? ` · ${genere}` : ''}
-          {` · ${current.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}`}
-        </span>
-      </button>
-      <div className="relative flex items-center justify-center px-4" role="group" aria-label="Scegli il libro della vetrina">
-        {items.map((b, i) => (
-          <button
-            key={b.id}
-            type="button"
-            onClick={() => goToPos(i)}
-            aria-label={`Vai a ${b.titolo}`}
-            aria-current={i === activePos || undefined}
-            className="h-11 flex-1 max-w-11 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-300"
-          >
-            <span
-              aria-hidden="true"
-              className={`block h-2 rounded-full transition-all duration-300 motion-reduce:transition-none ${
-                i === activePos ? 'w-6 bg-amber-300' : 'w-2 bg-white/40'
-              }`}
-            />
-          </button>
-        ))}
-      </div>
-    </section>
+    <h2 className="col-span-full flex items-baseline gap-2 px-1 pt-3 first:pt-0 font-display text-sm sm:text-base font-bold text-[var(--ink-primary)]">
+      {label}
+      <span className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">{count}</span>
+    </h2>
   );
 }
+
+/* Ordini del catalogo. "Disponibili" mette in fila anche il resto: prima
+   chi si puo' prendere ora, poi chi torna prima, in fondo gli scaduti. */
+const SORTS = [
+  { id: 'titolo', label: 'Dalla A alla Z' },
+  { id: 'disponibili', label: 'Disponibili', hint: 'Poi in prestito, poi scaduti' },
+  { id: 'recenti', label: 'Più recenti' },
+  { id: 'voto', label: 'Voto più alto' },
+  { id: 'recensioni', label: 'Più discussi' },
+  { id: 'anno', label: 'Anno di uscita' },
+];
+const STATUS_GROUPS = ['Disponibili', 'In prestito', 'Scaduti'];
+const statusRank = (b, now) => (b.stato === 'disponibile' ? 0 : isScaduto(b.scadenza, now) ? 2 : 1);
 
 export function CatalogoView({ onSelectBook, onGoLoans }) {
   const {
@@ -452,12 +182,33 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   const [requestingId, setRequestingId] = useState(null);
 
   const searchInputRef = useRef(null);
-  const carouselRef = useRef(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const markRef = useRef(null);
+  // La barra prende lo sfondo solo quando e' ferma sotto l'intestazione.
+  const [stuck, setStuck] = useState(false);
+  const stuckRef = useCallback((el) => {
+    markRef.current = el;
+    if (!el) return undefined;
+    const seen = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 200), {
+      rootMargin: '-72px 0px 0px 0px',
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   const [roulette, setRoulette] = useState(null); // { pool, pick }
   // Libri richiesti in questa visita: solo su questi il timbro "cade".
   const [stampedIds, setStampedIds] = useState(() => new Set());
+
+  // Cambiata la scelta, si riparte dal primo risultato e non da meta' lista.
+  const choice = [filterStato, sortBy, genreFilter, publisherFilter?.key].join('|');
+  const lastChoice = useRef(choice);
+  useEffect(() => {
+    if (lastChoice.current === choice) return;
+    lastChoice.current = choice;
+    const mark = markRef.current;
+    if (!mark) return;
+    const top = mark.getBoundingClientRect().top - document.querySelector('.app-header').offsetHeight;
+    if (top < 0) window.scrollBy({ top, behavior: 'instant' });
+  }, [choice]);
 
   const handleSetViewMode = (next) => {
     setViewMode(next);
@@ -597,26 +348,6 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     Array.isArray(waitlist) &&
     waitlist.some((w) => w.libroId === bookId && w.richiedente_uid === user?.uid);
 
-  const updateCarouselButtons = useCallback(() => {
-    const el = carouselRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 8);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
-  }, []);
-
-  useEffect(() => {
-    updateCarouselButtons();
-    window.addEventListener('resize', updateCarouselButtons);
-    return () => window.removeEventListener('resize', updateCarouselButtons);
-  }, [updateCarouselButtons, topRatedBooks.length]);
-
-  const scrollCarousel = (dir) => {
-    const el = carouselRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: dir * step, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  };
-
   const handleSurpriseMe = () => {
     const readIds = new Set(userData.libri_letti || []);
     const unreadAvailable = books.filter((b) => b.stato === 'disponibile' && !readIds.has(b.id));
@@ -655,9 +386,13 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
 
     return [...list].sort((a, b) => {
       if (sortBy === 'disponibili') {
-        const avA = a.stato === 'disponibile' ? 0 : 1;
-        const avB = b.stato === 'disponibile' ? 0 : 1;
-        if (avA !== avB) return avA - avB;
+        const ra = statusRank(a, now);
+        const rb = statusRank(b, now);
+        if (ra !== rb) return ra - rb;
+        const da = toMillis(a.scadenza);
+        const db = toMillis(b.scadenza);
+        // In prestito: prima chi torna prima. Scaduti: prima i piu' vecchi.
+        if (ra > 0 && da !== db) return da - db;
       } else if (sortBy === 'recenti') {
         const ta = toMillis(a.data_aggiunta);
         const tb = toMillis(b.data_aggiunta);
@@ -679,6 +414,20 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
     });
   }, [books, ownersMap, publisherFilter, genreFilter, searchQuery, filterStato, sortBy, now, wishlist, statsMap, user?.uid]);
   // La scheda si sfoglia nello stesso ordine della griglia.
+  // Ordinando per disponibilita', un titoletto apre ogni gruppo.
+  const groupStart = useMemo(() => {
+    const starts = new Map();
+    if (sortBy !== 'disponibili') return starts;
+    const counts = [0, 0, 0];
+    filteredBooks.forEach((b) => (counts[statusRank(b, now)] += 1));
+    let last = -1;
+    for (const b of filteredBooks) {
+      const rank = statusRank(b, now);
+      if (rank !== last) starts.set(b.id, { label: STATUS_GROUPS[rank], count: counts[rank] });
+      last = rank;
+    }
+    return starts.size > 1 ? starts : new Map();
+  }, [filteredBooks, sortBy, now]);
   const browseIds = useMemo(() => filteredBooks.map((b) => b.id), [filteredBooks]);
 
   if (books.length === 0) {
@@ -728,8 +477,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
   const hour = new Date(now).getHours();
   const timeGreeting =
     hour >= 5 && hour < 13 ? 'Buongiorno' : hour >= 13 && hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
-  const isBrowsing = !searchQuery.trim() && filterStato === 'tutti' && !publisherFilter && !genreFilter;
-  const showTopRated = isBrowsing && topRatedBooks.length >= 2;
+  // Vetrina e consigli solo sfogliando: con una scelta fatta contano i risultati.
+  const isBrowsing = !searchQuery.trim() && sortBy === 'titolo' && filterStato === 'tutti' && !publisherFilter && !genreFilter;
+  const showTopRated = isBrowsing && topRatedBooks.length >= 3;
 
   const filterChips = [
     { id: 'tutti', label: 'Tutti', count: counts.total },
@@ -817,7 +567,8 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
       )}
 
       {/* Ricerca sticky subito sotto l'header, con chip Consigliami accanto */}
-      <div className="sticky-search space-y-2 -mx-3 px-3 sm:mx-0 sm:px-0 py-2 chrome-translucent rounded-b-3xl sm:rounded-3xl">
+      <div ref={stuckRef} className="stuck-mark" aria-hidden="true" />
+      <div className="sticky-search space-y-2 py-2" data-stuck={stuck || undefined}>
         <div className="flex flex-row gap-2 sm:gap-2.5">
           <div className="relative flex-1 min-w-0">
             <Search
@@ -978,34 +729,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
             )}
           </div>
 
-          <div className="relative shrink-0">
-            <ArrowUpDown
-              size={15}
-              strokeWidth={1.9}
-              aria-hidden="true"
-              className="absolute left-1/2 sm:left-3.5 top-1/2 -translate-x-1/2 sm:translate-x-0 -translate-y-1/2 text-[var(--ink-secondary)] pointer-events-none"
-            />
-            <select
-              aria-label="Ordina catalogo"
-              title="Ordina catalogo"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="w-11 sm:w-44 min-h-[44px] appearance-none rounded-full sm:rounded-2xl bg-[var(--bg-card-solid)] text-transparent sm:text-[var(--ink-primary)] shadow-[var(--shadow-card)] pl-0 sm:pl-9 pr-0 sm:pr-9 py-2 text-xs sm:text-sm font-semibold focus:outline-2 focus:outline-[var(--brand)] [&>option]:text-[var(--ink-primary)]"
-            >
-              <option value="titolo">Alfabetico</option>
-              <option value="disponibili">Disponibili</option>
-              <option value="recenti">Più recenti</option>
-              <option value="voto">Valutazione</option>
-              <option value="recensioni">Più discussi</option>
-              <option value="anno">Anno</option>
-            </select>
-            <ChevronDown
-              size={14}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className="hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"
-            />
-          </div>
+          <SortMenu value={sortBy} options={SORTS} onChange={setSortBy} />
 
           {/* Mobile compact Grid/List toggle */}
           <button
@@ -1039,8 +763,16 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         )}
       </div>
 
-      {showTopRated && <ShelfHero books={topRatedBooks} statsMap={statsMap} onSelectBook={onSelectBook} />}
-
+      {showTopRated && (
+        <ShelfHero
+          books={topRatedBooks}
+          statsMap={statsMap}
+          genreOf={bookGenre}
+          genreColor={genreColor}
+          formatVote={fmtVote}
+          onSelectBook={onSelectBook}
+        />
+      )}
 
       {/* Libro del giorno: striscia compatta, scelta stabile per data */}
       {isBrowsing && libroDelGiorno && (
@@ -1059,12 +791,11 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
               {libroDelGiorno.titolo}
             </span>
             <span className="block text-caption sm:text-xs text-[var(--ink-muted)] truncate">
-              {libroDelGiorno.autore}
-              {bookGenre(libroDelGiorno) ? ` · ${bookGenre(libroDelGiorno)}` : ''}
-              {(statsMap.get(libroDelGiorno.id)?.count || 0) > 0
-                ? ` · ★ ${fmtVote(statsMap.get(libroDelGiorno.id).average)} dalla classe`
-                : ''}
-              {` · ${libroDelGiorno.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}`}
+              {joinMeta(
+                libroDelGiorno.autore,
+                statsMap.get(libroDelGiorno.id)?.count > 0 && `★ ${fmtVote(statsMap.get(libroDelGiorno.id).average)}`,
+                libroDelGiorno.stato === 'disponibile' ? 'Disponibile' : 'In prestito'
+              )}
             </span>
           </span>
           <ArrowRight size={16} strokeWidth={2} className="shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
@@ -1101,25 +832,21 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                 >
                   <BookCover src={b.copertina} title={b.titolo} author={b.autore} genre={bookGenre(b)} compact className="w-12 aspect-[2/3] rounded-lg shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span title={b.titolo} className="block font-display text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug line-clamp-2 min-h-[2.75em]">
+                    <span title={b.titolo} className="block font-display text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug line-clamp-2">
                       {b.titolo}
                     </span>
                     <span className="mt-1 flex items-center gap-1.5 min-w-0 text-micro sm:text-caption font-semibold text-[var(--ink-secondary)]">
-                      <span className="inline-flex items-center gap-0.5 shrink-0 tabular-nums">
+                      <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
                         <Star size={11} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" aria-hidden="true" />
                         {fmtVote(stats.average)}
+                        <span className="font-medium text-[var(--ink-muted)]">({stats.count})</span>
                       </span>
-                      {genere ? (
-                        <span className="inline-flex items-center gap-1 min-w-0">
-                          <span aria-hidden="true" style={{ backgroundColor: genreColor(genere) }} className="w-1.5 h-1.5 rounded-full shrink-0" />
-                          <span className="truncate">{genere}</span>
-                        </span>
-                      ) : (
-                        <span className="truncate">{b.autore}</span>
-                      )}
                     </span>
-                    <span className="block text-micro sm:text-micro text-[var(--ink-muted)] mt-0.5 truncate">
-                      {stats.count} {plural(stats.count, 'recensione', 'recensioni')} dalla classe
+                    <span className="mt-1 flex items-center gap-1.5 text-micro sm:text-caption text-[var(--ink-secondary)]">
+                      {genere && (
+                        <span aria-hidden="true" style={{ backgroundColor: genreColor(genere) }} className="w-1.5 h-1.5 rounded-full shrink-0" />
+                      )}
+                      <span className="truncate">{genere || b.autore}</span>
                     </span>
                   </span>
                 </motion.button>
@@ -1129,138 +856,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
         </motion.section>
       )}
 
-      {/* Horizontal Carousel: I più votati dalle recensioni */}
-      {showTopRated && (
-        <motion.section
-          initial={reduceMotion ? false : { opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true, margin: '-40px' }}
-          transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-          className="space-y-2 sm:space-y-3"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
-                <Star size={15} strokeWidth={2} className="text-[#F59E0B] fill-[#F59E0B]" />
-                <span>I più votati dalle recensioni</span>
-              </h2>
-              <p className="text-caption sm:text-xs text-[var(--ink-muted)]">
-                Ordine automatico in base ai voti e alle recensioni della classe
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              <button
-                type="button"
-                aria-label="Scorri a sinistra"
-                disabled={!canScrollLeft}
-                onClick={() => scrollCarousel(-1)}
-                className="w-11 h-11 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
-              >
-                <ChevronLeft size={16} strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                aria-label="Scorri a destra"
-                disabled={!canScrollRight}
-                onClick={() => scrollCarousel(1)}
-                className="w-11 h-11 rounded-full bg-[var(--bg-card-solid)] text-[var(--ink-primary)] shadow-[var(--shadow-card)] flex items-center justify-center disabled:opacity-35 btn-press"
-              >
-                <ChevronRight size={16} strokeWidth={2} />
-              </button>
-            </div>
-          </div>
-
-          <div className="relative">
-            <div
-              ref={carouselRef}
-              tabIndex={0}
-              role="group"
-              aria-label="I più votati, scorri di lato"
-              onScroll={updateCarouselButtons}
-              className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory hide-scrollbar pb-1.5 sm:pb-2 -mx-3 px-3 sm:mx-0 sm:px-0"
-            >
-              {topRatedBooks.map((b, rankIdx) => {
-                const stats = statsMap.get(b.id) || { average: 0, count: 0 };
-                const owner = ownersMap.get(b.id);
-                return (
-                  <div
-                    key={b.id}
-                    onClick={() => onSelectBook(b.id)}
-                    className="snap-start shrink-0 w-[238px] sm:w-[335px] lg:w-[365px] surface-card-interactive overflow-hidden flex items-center gap-2.5 sm:gap-3.5 p-2.5 sm:p-3.5 cursor-pointer group"
-                  >
-                    <BookAuraStage
-                      src={b.copertina}
-                      title={b.titolo}
-                      author={b.autore}
-                      genre={bookGenre(b)}
-                      eager
-                      className="w-15 h-22 sm:w-20 sm:h-28 rounded-xl sm:rounded-2xl shrink-0"
-                      coverClassName="w-12 sm:w-16 aspect-[2/3] rounded-md sm:rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1 py-0.5">
-                      <div className="flex items-center gap-1.5 text-micro sm:text-caption font-bold mb-1 tabular-nums">
-                        {rankIdx < 3 && (
-                          <span className="text-[var(--brand-soft-text)]">#{rankIdx + 1}</span>
-                        )}
-                        {rankIdx < 3 && <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>}
-                        <span
-                          className={
-                            b.stato === 'disponibile' ? 'text-[var(--ok-text)]' : 'text-[var(--warn-text)]'
-                          }
-                        >
-                          {b.stato === 'disponibile' ? 'Disponibile' : 'In prestito'}
-                        </span>
-                      </div>
-                      <h3
-                        title={b.titolo}
-                        className="font-display text-[13px] sm:text-base font-bold text-[var(--ink-primary)] leading-snug line-clamp-2"
-                      >
-                        {b.titolo}
-                      </h3>
-                      <p
-                        title={b.autore}
-                        className="text-caption sm:text-xs text-[var(--ink-secondary)] truncate mt-0.5"
-                      >
-                        {b.autore}
-                      </p>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <StarDisplay rating={stats.average} count={stats.count} size="xs" />
-                      </div>
-                      {owner && (
-                        <div className="mt-1.5 flex items-center gap-1.5 text-micro sm:text-caption text-[var(--ink-muted)] min-w-0">
-                          <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
-                          <span className="truncate">
-                            di <span className="font-semibold text-[var(--ink-secondary)]">{owner.nome}</span>
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {canScrollLeft && (
-              <div
-                aria-hidden="true"
-                style={{ backgroundImage: 'linear-gradient(to right, var(--bg-ground), transparent)' }}
-                className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-10 z-10"
-              />
-            )}
-            {canScrollRight && (
-              <div
-                aria-hidden="true"
-                style={{ backgroundImage: 'linear-gradient(to left, var(--bg-ground), transparent)' }}
-                className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-12 z-10"
-              />
-            )}
-          </div>
-        </motion.section>
-      )}
-
       {/* Books Grid / List */}
-      {!isBrowsing && filteredBooks.length > 0 && (
-        <p role="status" className="text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums -mb-1">
+      {!isBrowsing && filteredBooks.length > 0 && groupStart.size === 0 && (
+        <p role="status" className="text-xs sm:text-sm text-[var(--ink-muted)] tabular-nums px-1 pt-1 pb-0.5">
           {filteredBooks.length} {plural(filteredBooks.length, 'libro trovato', 'libri trovati')}
           {searchQuery.trim() ? ` per «${searchQuery.trim()}»` : ''}
           {genreFilter ? ` · genere ${genreFilter}` : ''}
@@ -1312,8 +910,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
             const isSaved = wishlist.includes(b.id);
 
             return (
+              <React.Fragment key={b.id}>
+              {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
               <article
-                key={b.id}
                 onClick={() => onSelectBook(b.id, browseIds)}
                 className={`surface-card-interactive p-3 sm:p-4 flex items-center gap-3 sm:gap-4 cursor-pointer group ${
                   scaduto ? 'ring-1 ring-[var(--danger)]/55' : ''
@@ -1417,6 +1016,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   )}
                 </div>
               </article>
+              </React.Fragment>
             );
           })}
         </div>
@@ -1441,8 +1041,9 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
             const enterDelay = idx < 8 ? Math.min(idx * 0.035, 0.24) : 0;
 
             return (
+              <React.Fragment key={b.id}>
+              {groupStart.has(b.id) && <GroupHeading {...groupStart.get(b.id)} />}
               <motion.article
-                key={b.id}
                 initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={reduceMotion ? { duration: 0 } : { duration: 0.3, delay: enterDelay, ease: [0.23, 1, 0.32, 1] }}
@@ -1457,17 +1058,15 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   author={b.autore}
                       genre={bookGenre(b)}
                   eager={idx < 4}
-                  className="pt-5 pb-3.5 px-2.5 sm:pt-8 sm:pb-5 sm:px-5"
+                  className="pt-9 pb-3.5 px-2.5 sm:pt-10 sm:pb-5 sm:px-5"
                   coverClassName="w-[96px] sm:w-32 aspect-[2/3] rounded-lg sm:rounded-xl"
                 >
                   <WishlistHeart
                     saved={isSaved}
                     onToggle={() => toggleWishlist(b.id)}
                     iconSize={13}
-                    className={`absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-20 w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shadow-xs ${
-                      isSaved
-                        ? 'bg-[#E11D48] text-white'
-                        : 'bg-[var(--bg-card-solid)]/90 backdrop-blur-xs text-[var(--ink-secondary)] hover:text-[#E11D48]'
+                    className={`heart-chip absolute top-0.5 left-0.5 sm:top-1 sm:left-1 z-20 w-11 h-11 rounded-full flex items-center justify-center ${
+                      isSaved ? 'text-white' : 'text-[var(--ink-secondary)] hover:text-[#E11D48]'
                     }`}
                   />
 
@@ -1513,8 +1112,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                     title={b.autore}
                     className="mt-0.5 sm:mt-1 text-micro sm:text-xs font-medium text-[var(--ink-secondary)] truncate md:whitespace-normal md:line-clamp-2"
                   >
-                    {b.autore}
-                    {b.data_pubblicazione ? ` · ${b.data_pubblicazione}` : ''}
+                    {joinMeta(b.autore, b.data_pubblicazione)}
                   </p>
 
                   {bookGenre(b) && (
@@ -1530,7 +1128,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                       type="button"
                       onClick={(e) => handleSelectPublisher(e, owner)}
                       title={`Pubblicato da ${owner.nome} — clicca per filtrare`}
-                      className="mt-1.5 sm:mt-2 inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 text-left max-w-full group/pub hover:text-[var(--brand-soft-text)] transition-colors"
+                      className="-mt-1 -mb-2.5 inline-flex items-center gap-1.5 min-h-[44px] text-left max-w-full group/pub hover:text-[var(--brand-soft-text)] transition-colors"
                     >
                       <Avatar src={owner.avatar} name={owner.nome} size="2xs" />
                       <span className="text-micro sm:text-caption text-[var(--ink-muted)] truncate">
@@ -1630,6 +1228,7 @@ export function CatalogoView({ onSelectBook, onGoLoans }) {
                   </div>
                 </div>
               </motion.article>
+              </React.Fragment>
             );
           })}
         </div>

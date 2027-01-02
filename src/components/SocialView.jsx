@@ -59,7 +59,6 @@ export function SocialView({ onOpenReview, onReply }) {
 
   const leaderboard = useMemo(() => {
     return users
-      .filter((u) => u.email !== 'test.sicurezza.2ald@libreria-sicurezza.test')
       .map((u) => {
         const readCount = Array.isArray(u.libri_letti) ? u.libri_letti.length : 0;
         const revCount = reviews.filter((r) => r.uid === u.id).length;
@@ -71,6 +70,7 @@ export function SocialView({ onOpenReview, onReply }) {
           score,
         };
       })
+      .filter((u) => u.score > 0) // chi non ha ancora letto niente non sta sul podio
       .sort((a, b) => b.score - a.score || b.readCount - a.readCount);
   }, [users, reviews]);
 

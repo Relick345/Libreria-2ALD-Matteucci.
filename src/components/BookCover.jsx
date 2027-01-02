@@ -36,7 +36,7 @@ const GENRE_FAMILIES = [
   [/poesia|classico|letteratura/i, [7, 6, 1]],
   [/ragazzi|young|fumett|manga/i, [1, 10, 8]],
 ];
-function coverTheme(title, author, genre) {
+export function coverTheme(title, author, genre) {
   const seed = `${title || ''}|${author || ''}`;
   let hash = 2166136261;
   for (let i = 0; i < seed.length; i++) {

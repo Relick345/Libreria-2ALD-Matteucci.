@@ -1,5 +1,19 @@
 export const DAY_MS = 86_400_000;
 
+/** Autore da mostrare: qualcuno ci ha incollato il link della copertina. */
+export function cleanAuthor(value) {
+  const text = String(value || '').trim();
+  return isLink(text) ? '' : text;
+}
+
+/** True se il testo e' un indirizzo web e non un nome o un titolo. */
+export function isLink(text) {
+  return /^(https?:|www\.|data:)|\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(text || '').trim());
+}
+
+/** Pezzi di riga separati da un punto, saltando quelli che mancano. */
+export const joinMeta = (...parts) => parts.filter(Boolean).join(' · ');
+
 /**
  * Email canonica dell'app: sempre trim + minuscolo, ovunque (login,
  * registrazione, reset, profilo Google, raggruppamento duplicati).
@@ -577,7 +591,7 @@ export function normalizeText(str) {
     .trim();
 }
 
-function hasTitleOverlap(candidateTitle, queryTitle) {
+export function hasTitleOverlap(candidateTitle, queryTitle) {
   const cand = normalizeText(candidateTitle);
   const query = normalizeText(queryTitle);
   if (!cand || !query) return false;
@@ -1027,7 +1041,7 @@ export function cleanDisplayName(nome) {
 export function aliasProfile(profileUid, { email, nome }) {
   return {
     alias_di: profileUid,
-    email,
+    ...(email ? { email } : {}), // solo con le regole di prima
     nome,
     ruolo: 'utente',
     volte_admin: 0,
@@ -1359,7 +1373,6 @@ export function buildDuplicateMergePlan({
   }
   const mergedProfile = stripUndefined({
     nome: primaryName,
-    email,
     ruolo: [primary, ...duplicates].reduce(
       (best, u) => (roleRank(u.ruolo) > roleRank(best) ? u.ruolo : best),
       primary.ruolo || 'utente'
@@ -1372,7 +1385,6 @@ export function buildDuplicateMergePlan({
     ),
     notificheAttive: [primary, ...duplicates].some((u) => u.notificheAttive === true),
     metodi_accesso: metodi,
-    deviceId: primary.deviceId || duplicates.find((u) => u.deviceId)?.deviceId || undefined,
   });
   pushUpdate('utenti', primaryUid, mergedProfile);
 
@@ -1383,7 +1395,7 @@ export function buildDuplicateMergePlan({
       type: 'set',
       collection: 'utenti',
       id: dup.id,
-      data: aliasProfile(primaryUid, { email, nome: primaryName }),
+      data: aliasProfile(primaryUid, { nome: primaryName }),
     });
   }
 

@@ -24,14 +24,6 @@ service cloud.firestore {
       return signedIn() && request.auth.token.get('email_verified', false) == true;
     }
 
-    // Dentro la libreria: email confermata, oppure un profilo nato prima
-    // che la conferma fosse obbligatoria. Chi e' confermato non costa
-    // letture in piu'.
-    function membro() {
-      return verified()
-        || (signedIn() && exists(/databases/$(database)/documents/utenti/$(request.auth.uid)));
-    }
-
     function tokenEmail() {
       return request.auth.token.get('email', '').lower();
     }
@@ -45,12 +37,26 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/utenti/$(uid)).data;
     }
 
+    // Email di un profilo. Sta in utenti_privati, che i compagni non
+    // leggono; i profili vecchi l'hanno ancora in utenti finche' non si
+    // spostano da soli (al primo accesso, loro o di un admin).
+    function emailDi(uid) {
+      return exists(/databases/$(database)/documents/utenti_privati/$(uid))
+        ? get(/databases/$(database)/documents/utenti_privati/$(uid)).data.get('email', '').lower()
+        : utente(uid).get('email', '').lower();
+    }
+
+    // Email privata come sara' a scrittura finita.
+    function emailPrivataDopo(uid) {
+      return getAfter(/databases/$(database)/documents/utenti_privati/$(uid)).data.get('email', '');
+    }
+
     // Secondo accesso con la stessa email: il suo documento rimanda al
     // profilo vero (alias_di). Vale solo con quell'email confermata.
     function isAlias() {
-      return verified()
+      return verified() && tokenEmail() != ''
         && utente(request.auth.uid).get('alias_di', '') != ''
-        && utente(request.auth.uid).email == tokenEmail();
+        && emailDi(request.auth.uid) == tokenEmail();
     }
 
     function mioUid() {
@@ -58,7 +64,7 @@ service cloud.firestore {
     }
 
     function isMe(uid) {
-      return signedIn() && (request.auth.uid == uid || (isAlias() && utente(request.auth.uid).alias_di == uid));
+      return verified() && (request.auth.uid == uid || (isAlias() && utente(request.auth.uid).alias_di == uid));
     }
 
     function io() {
@@ -66,7 +72,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isGod() || (signedIn() && io().get('ruolo', 'utente') in ['admin', 'god']);
+      return isGod() || (verified() && io().get('ruolo', 'utente') in ['admin', 'god']);
     }
 
     // ---------- STATO ----------
@@ -79,7 +85,7 @@ service cloud.firestore {
 
     // Chi puo' scrivere: server acceso e utente non bloccato.
     function attivo() {
-      return signedIn() && isServerOn() && io().get('bloccato', false) != true;
+      return verified() && isServerOn() && io().get('bloccato', false) != true;
     }
 
     // ---------- CONTROLLI SUI DATI ----------
@@ -102,7 +108,7 @@ service cloud.firestore {
     // ---------- SISTEMA ----------
 
     match /sistema/{docId} {
-      allow read: if membro() && (docId != 'sicurezza' || isAdmin());
+      allow read: if verified() && (docId != 'sicurezza' || isAdmin());
       allow write: if isGod()
         || (docId == 'blacklist' && request.method != 'delete' && isAdmin()
             && request.resource.data.keys().hasOnly(['devices'])
@@ -125,24 +131,31 @@ service cloud.firestore {
     function aliasValido(data, userId) {
       return !('alias_di' in data)
         || (verified() && data.alias_di != userId
-            && data.email == tokenEmail()
-            && utente(data.alias_di).email == tokenEmail()
+            && emailDi(data.alias_di) == tokenEmail()
             && !('alias_di' in utente(data.alias_di)));
     }
 
     function profiloNuovo(data, userId) {
-      return data.keys().hasOnly(['nome', 'email', 'ruolo', 'volte_admin', 'libri_letti', 'badge',
-                                  'avatar', 'metodi_accesso', 'lastActive', 'deviceId', 'alias_di'])
+      return data.keys().hasOnly(['nome', 'ruolo', 'volte_admin', 'libri_letti', 'badge',
+                                  'avatar', 'metodi_accesso', 'lastActive', 'alias_di'])
         && nomeValido(data.nome)
-        && data.email == tokenEmail()
+        // L'email va scritta nello stesso momento, ma di la'.
+        && tokenEmail() != '' && emailPrivataDopo(userId) == tokenEmail()
         && data.ruolo == 'utente'
         && data.get('badge', null) == null
         && data.get('volte_admin', 0) == 0
         && data.get('libri_letti', []) == []
         && foto(data.get('avatar', null))
         && metodiValidi(data)
-        && testo(data.get('deviceId', ''), 80)
         && aliasValido(data, userId);
+    }
+
+    // Email e telefono escono dal profilo pubblico solo se l'email e'
+    // gia' al sicuro in utenti_privati. Rimetterceli non si puo'.
+    function soloSpostaPrivati(userId) {
+      return (!('email' in cambiati())
+              || (!('email' in request.resource.data) && emailPrivataDopo(userId) != ''))
+        && (!('deviceId' in cambiati()) || !('deviceId' in request.resource.data));
     }
 
     // Il ruolo si legge dal profilo a cui si e' collegati: chi potesse
@@ -151,16 +164,18 @@ service cloud.firestore {
     function ritoccoAdmin(userId) {
       let d = request.resource.data;
       return !('ruolo' in cambiati())
-        && (!('email' in cambiati()) || d.email == resource.data.get('email', '').lower())
+        && soloSpostaPrivati(userId)
         && (!('alias_di' in cambiati()) || !('alias_di' in d)
-            || (d.alias_di != userId && d.email != ''
-                && utente(d.alias_di).get('email', '').lower() == d.email
+            || (d.alias_di != userId && emailDi(userId) != ''
+                && emailDi(userId) == emailDi(d.alias_di)
                 && !('alias_di' in utente(d.alias_di))));
     }
 
     match /utenti/{userId} {
-      allow get: if signedIn() && (request.auth.uid == userId || membro());
-      allow list: if membro();
+      // Il proprio si legge anche prima della conferma: serve a dire
+      // "il tuo account c'e' gia'".
+      allow get: if verified() || (signedIn() && request.auth.uid == userId);
+      allow list: if verified();
 
       // Il profilo nasce solo dopo la conferma dell'email.
       allow create: if verified() && request.auth.uid == userId
@@ -175,13 +190,12 @@ service cloud.firestore {
             && cambiati().hasOnly(['nome', 'avatar', 'lastActive', 'deviceId', 'email', 'metodi_accesso'])
             && (!('nome' in cambiati()) || nomeValido(request.resource.data.nome))
             && (!('avatar' in cambiati()) || foto(request.resource.data.avatar))
-            && (!('email' in cambiati()) || (verified() && request.resource.data.email == tokenEmail()))
-            && (!('deviceId' in cambiati()) || testo(request.resource.data.deviceId, 80))
+            && soloSpostaPrivati(userId)
             && (!('lastActive' in cambiati()) || request.resource.data.lastActive == null
                 || request.resource.data.lastActive == request.time)
             && metodiValidi(request.resource.data))
         // Rimando rimasto senza profilo: si puo' rifare.
-        || (signedIn() && request.auth.uid == userId && 'alias_di' in resource.data
+        || (verified() && request.auth.uid == userId && 'alias_di' in resource.data
             && profiloNuovo(request.resource.data, userId))
         // Admin: gestisce gli altri, ma il ruolo lo cambia solo il
         // proprietario, e i proprietari non si toccano.
@@ -191,10 +205,41 @@ service cloud.firestore {
         || (isAdmin() && resource.data.get('ruolo', 'utente') == 'utente');
     }
 
+    // ---------- EMAIL E TELEFONO (li vede solo chi deve) ----------
+
+    function privatiValidi(d) {
+      return d.keys().hasOnly(['email', 'deviceId'])
+        && d.email is string && d.email.size() > 0 && d.email.size() <= 320
+        && testo(d.get('deviceId', ''), 80);
+    }
+
+    // L'email resta quella che era; la prima volta si copia dal profilo.
+    function stessaEmail(userId) {
+      return resource != null
+        ? request.resource.data.email == resource.data.email
+        : request.resource.data.email == utente(userId).get('email', '').lower();
+    }
+
+    match /utenti_privati/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isAdmin() || isMe(userId));
+      // Si puo' cercare solo la propria email (per ritrovare il profilo).
+      allow list: if isAdmin() || (verified() && resource.data.email == tokenEmail());
+      allow create, update: if (isGod() && privatiValidi(request.resource.data))
+        // La propria: solo quella confermata di questo accesso.
+        || (verified() && request.auth.uid == userId
+            && privatiValidi(request.resource.data) && request.resource.data.email == tokenEmail())
+        || (isMe(userId) && privatiValidi(request.resource.data) && stessaEmail(userId))
+        // Admin: solo il trasloco dei profili vecchi, senza cambiare nulla.
+        || (isAdmin() && resource == null
+            && privatiValidi(request.resource.data) && stessaEmail(userId));
+      allow delete: if isGod()
+        || (isAdmin() && utente(userId).get('ruolo', 'utente') == 'utente');
+    }
+
     // ---------- LIBRI ----------
 
     match /libri/{libroId} {
-      allow read: if membro() && isServerOn();
+      allow read: if verified() && isServerOn();
       allow write: if isAdmin();
     }
 
@@ -246,7 +291,7 @@ service cloud.firestore {
     }
 
     match /recensioni/{recId} {
-      allow read: if membro() && isServerOn();
+      allow read: if verified() && isServerOn();
       allow create: if isAdmin() || (attivo()
         // Una recensione per libro: l'ID e' obbligato.
         && recId == 'recensione_' + mioUid() + '_' + request.resource.data.libroId
@@ -262,7 +307,7 @@ service cloud.firestore {
     }
 
     match /commenti/{commentoId} {
-      allow read: if membro() && isServerOn();
+      allow read: if verified() && isServerOn();
       allow create: if isAdmin() || (attivo()
         && request.resource.data.keys().hasOnly(['recensioneId', 'parentId', 'uid', 'nomeUtente', 'avatar',
              'badgeUtente', 'testo', 'gifUrl', 'fotoUrl', 'data', 'upvotes', 'downvotes'])
@@ -315,7 +360,7 @@ service cloud.firestore {
     }
 
     match /richieste/{richiestaId} {
-      allow read: if membro() && isServerOn();
+      allow read: if verified() && isServerOn();
       allow create: if isAdmin() || (attivo() && richiestaValida(richiestaId, request.resource.data));
       // Una richiesta gia' decisa si puo' rifare; decidere spetta all'admin.
       allow update: if isAdmin()

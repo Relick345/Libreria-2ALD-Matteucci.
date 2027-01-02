@@ -4,6 +4,7 @@ import { ArrowRight, Eye, EyeOff, Mail, RefreshCw } from 'lucide-react';
 import { useLibrary, VERIFY_RESEND_MS } from '../hooks/useLibrary';
 import { applyActionCode, auth, confirmPasswordReset, verifyPasswordResetCode } from '../lib/firebase';
 import { LoanStamp } from './Book3D';
+import { PasswordField } from './PasswordSetup';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -65,10 +66,169 @@ function LibraryCard({ nome, email, stamped }) {
   );
 }
 
+function Warning({ children }) {
+  return (
+    <p
+      role="alert"
+      className="mb-3 rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] px-3 py-2.5 text-xs font-semibold leading-relaxed"
+    >
+      {children}
+    </p>
+  );
+}
+
+const primaryButton =
+  'w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-xl btn-brand font-semibold text-sm btn-press disabled:opacity-60';
+const secondaryButton =
+  'w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-sm btn-press disabled:opacity-60 bg-[var(--bg-card-solid)] text-[var(--ink-primary)] border border-[var(--border-input)]';
+
+/**
+ * Chi aveva gia' un account: prima di scrivergli si chiede se l'email e'
+ * giusta. Qualcuno si era iscritto con un indirizzo inventato.
+ */
+function ExistingAccount({ onSend, onChange }) {
+  const { pendingVerification, logout } = useLibrary();
+  const { email, nome, sendError } = pendingVerification;
+  const [sending, setSending] = useState(false);
+  return (
+    <Frame title="Il tuo account c’è già">
+      <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mt-1 mb-4">
+        Novità: ora ogni lettore conferma la sua email. Si fa una volta sola, e i tuoi prestiti e le tue recensioni
+        restano al loro posto.
+      </p>
+      <LibraryCard nome={nome} email={email} />
+      <p className="text-sm text-[var(--ink-primary)] leading-relaxed my-4">
+        Ti mandiamo un’email a <strong className="break-words">{email}</strong>. È giusta?
+      </p>
+      {sendError && <Warning>{sendError}</Warning>}
+      <div className="grid gap-2.5">
+        <button
+          type="button"
+          disabled={sending}
+          onClick={async () => {
+            setSending(true);
+            try {
+              await onSend();
+            } finally {
+              setSending(false);
+            }
+          }}
+          className={primaryButton}
+        >
+          <Mail size={17} strokeWidth={2} aria-hidden="true" />
+          {sending ? 'Invio…' : 'Sì, mandami l’email'}
+        </button>
+        <button type="button" onClick={onChange} className={secondaryButton}>
+          No, cambia email
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={logout}
+        className="mt-2 w-full min-h-[44px] text-xs font-semibold text-[var(--ink-secondary)]"
+      >
+        Esci
+      </button>
+    </Frame>
+  );
+}
+
+/** Cambia l'email dell'account: stessa persona, stesso profilo. */
+function ChangeEmail({ initialEmail, onDone }) {
+  const { pendingVerification, changeAccountEmail } = useLibrary();
+  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(initialEmail);
+  const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await changeAccountEmail(password, email);
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Frame title="Cambia l’email dell’account">
+      <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mt-1 mb-4">
+        Ora è <strong className="text-[var(--ink-primary)] break-words">{pendingVerification.emailAttuale}</strong>. Il
+        profilo resta lo stesso: cambia solo l’indirizzo.
+      </p>
+      <form onSubmit={submit} className="space-y-3">
+        <input type="email" value={pendingVerification.emailAttuale} autoComplete="username" readOnly hidden />
+        <PasswordField
+          id="change-password"
+          label="La tua password"
+          hint="Quella con cui entri di solito. Se non la ricordi, chiedi a chi gestisce la libreria."
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          show={show}
+          onToggleShow={() => setShow((v) => !v)}
+        />
+        <div>
+          <label htmlFor="change-email" className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+            Nuova email
+          </label>
+          <input
+            id="change-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="nome@gmail.com"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-xl field-input px-4 min-h-[52px] py-3 text-base font-medium"
+          />
+        </div>
+        {error && <Warning>{error}</Warning>}
+        <button type="submit" disabled={saving} className={primaryButton}>
+          {saving ? 'Un attimo…' : 'Conferma e manda l’email'}
+        </button>
+        <button type="button" disabled={saving} onClick={onDone} className={secondaryButton}>
+          Torna indietro
+        </button>
+      </form>
+    </Frame>
+  );
+}
+
+/** Conferma dell'email: schermata giusta per chi e' nuovo e chi c'era gia'. */
 export function VerifyEmailScreen() {
+  const { pendingVerification, resendPendingVerification } = useLibrary();
+  const { esistente, sentAt, email, emailAttuale, serveLaPassword } = pendingVerification;
+  // null = decide serveLaPassword; poi comanda chi tocca i tasti.
+  const [changing, setChanging] = useState(null);
+
+  if (changing ?? serveLaPassword) {
+    return (
+      <ChangeEmail
+        key="change"
+        initialEmail={email !== emailAttuale ? email : ''}
+        onDone={() => setChanging(false)}
+      />
+    );
+  }
+  if (esistente && !sentAt) {
+    return <ExistingAccount onSend={resendPendingVerification} onChange={() => setChanging(true)} />;
+  }
+  return <WaitForLink key={email} onChange={() => setChanging(true)} />;
+}
+
+function WaitForLink({ onChange }) {
   const { pendingVerification, checkEmailVerified, enterVerified, resendPendingVerification, changePendingEmail } =
     useLibrary();
-  const { email, nome, sentAt, sendError } = pendingVerification;
+  const { email, emailAttuale, nome, esistente, sentAt, sendError } = pendingVerification;
   const reduce = useReducedMotion();
   const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -158,7 +318,9 @@ export function VerifyEmailScreen() {
       <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mt-1 mb-4" role="status">
         {confirmed
           ? 'La tua tessera è pronta. Ti portiamo in libreria.'
-          : 'Il tuo account parte appena confermi che questa email è tua.'}
+          : esistente
+            ? 'Ti abbiamo scritto. Appena apri il link rientri nel tuo account.'
+            : 'Il tuo account parte appena confermi che questa email è tua.'}
       </p>
 
       <LibraryCard nome={nome} email={email} stamped={confirmed} />
@@ -169,9 +331,11 @@ export function VerifyEmailScreen() {
             <li>
               <span>
                 Apri la tua posta e cerca l’email di <strong>Libreria Di Classe</strong>.
-                <span className="block text-caption text-[var(--ink-muted)] break-words">
-                  Oggetto: «Verifica il tuo indirizzo email…»
-                </span>
+                {email === emailAttuale && (
+                  <span className="block text-caption text-[var(--ink-muted)] break-words">
+                    Oggetto: «Verifica il tuo indirizzo email…»
+                  </span>
+                )}
               </span>
             </li>
             <li>
@@ -184,14 +348,7 @@ export function VerifyEmailScreen() {
             </li>
           </ol>
 
-          {message && (
-            <p
-              role="alert"
-              className="mb-3 rounded-xl bg-[var(--warn-soft)] text-[var(--warn-text)] px-3 py-2.5 text-xs font-semibold leading-relaxed"
-            >
-              {message}
-            </p>
-          )}
+          {message && <Warning>{message}</Warning>}
 
           <div className="grid gap-2.5">
             {mailbox && (
@@ -236,10 +393,10 @@ export function VerifyEmailScreen() {
             </button>
             <button
               type="button"
-              onClick={changePendingEmail}
+              onClick={esistente ? onChange : changePendingEmail}
               className="min-h-[44px] text-xs font-semibold text-[var(--ink-secondary)]"
             >
-              Ho sbagliato email
+              {esistente ? 'Cambia email' : 'Ho sbagliato email'}
             </button>
           </div>
         </>

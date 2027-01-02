@@ -19,6 +19,7 @@ import {
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
 import {
+  cleanAuthor,
   formatDateTime,
   formatShortDate,
   isScaduto,
@@ -285,7 +286,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           <h3 className="font-display font-bold text-sm text-[var(--ink-primary)] leading-snug">
                             {r.dati?.titolo}
                           </h3>
-                          <p className="text-xs text-[var(--ink-secondary)]">{r.dati?.autore}</p>
+                          <p className="text-xs text-[var(--ink-secondary)]">{cleanAuthor(r.dati?.autore) || 'Autore mancante'}</p>
                           {r.dati?.trama && (
                             <p className="text-xs text-[var(--ink-muted)] mt-1 line-clamp-2">{r.dati.trama}</p>
                           )}

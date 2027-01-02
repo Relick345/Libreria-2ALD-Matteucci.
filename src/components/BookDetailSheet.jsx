@@ -16,6 +16,7 @@ import {
 import { Avatar } from './Avatar';
 import { BookAuraStage, BookCover } from './BookCover';
 import { Book3D, LoanStamp } from './Book3D';
+import { fetchFirstPage } from '../lib/firstPage';
 import { flyAside, flyToBackpack, setFlightOrigin } from '../lib/coverFlight';
 import { getBookSpineTheme } from '../lib/utils';
 import { StarDisplay } from './StarRating';
@@ -63,6 +64,7 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
 
   const [requesting, setRequesting] = useState(false);
   const [justRequested, setJustRequested] = useState(false);
+  const [firstPage, setFirstPage] = useState(null); // {id, frase, anteprima}
   const closeTimerRef = useRef(0);
   const scrollRef = useRef(null);
   const heroRef = useRef(null);
@@ -313,7 +315,7 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
   const handleShareBook = async () => {
     const statusText = book.stato === 'disponibile' ? 'Disponibile ora' : 'Attualmente in prestito';
     const ratingPart = stats.count > 0 ? ` (${fmtVote(stats.average)}★)` : '';
-    const shareText = `${book.titolo} di ${book.autore}${ratingPart} — ${statusText} su Libreria 2ALD`;
+    const shareText = `${book.titolo}${book.autore ? ` di ${book.autore}` : ''}${ratingPart} — ${statusText} su Libreria 2ALD`;
     // Link diretto alla scheda: ?tab=catalogo&book=<id> (validato in App).
     const shareUrl = `${window.location.origin}${window.location.pathname}?tab=catalogo&book=${encodeURIComponent(book.id)}`;
     try {
@@ -393,9 +395,9 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
       <h2 className="font-display text-lg sm:text-2xl lg:text-3xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight text-balance">
         {book.titolo}
       </h2>
-      <p className="mt-0.5 sm:mt-1 text-xs sm:text-base font-semibold text-[var(--brand-soft-text)]">
-        {book.autore}
-      </p>
+      {book.autore && (
+        <p className="mt-0.5 sm:mt-1 text-xs sm:text-base font-semibold text-[var(--brand-soft-text)]">{book.autore}</p>
+      )}
       {owner && (
         <div className="mt-1.5 inline-flex items-center justify-center md:justify-start gap-1.5 text-caption sm:text-xs text-[var(--ink-muted)]">
           <Avatar src={owner.avatar} name={owner.nome} size="xs" />
@@ -475,6 +477,24 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
   );
 
   const genere = book.genere || book.categoria || '';
+  const plot =
+    book.trama ||
+    (synopsisState?.bookId === book.id ? synopsisState.text : '') ||
+    generateFallbackSynopsis(book);
+  const opening = firstPage?.id === book.id ? firstPage : null;
+  const openedBook = () =>
+    fetchFirstPage(book).then((found) => setFirstPage({ id: book.id, ...found }));
+  const previewLink = opening?.anteprima ? (
+    <a
+      href={opening.anteprima}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-xs font-bold text-[var(--brand-soft-text)]"
+    >
+      <BookOpen size={14} strokeWidth={2} aria-hidden="true" />
+      Sfoglia le pagine vere
+    </a>
+  ) : null;
   const book3d = (className) => (
     <Book3D
       key={book.id}
@@ -482,6 +502,9 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
       genre={genere}
       ownerName={owner?.nome}
       since={toMillis(book.data_aggiunta) ? formatShortDate(book.data_aggiunta) : ''}
+      text={opening?.frase || plot}
+      realText={Boolean(opening?.frase)}
+      onOpen={openedBook}
       className={className}
       centered={!isDesktop}
       stamp={
@@ -547,8 +570,9 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
                   </button>
                 )
             )}
-            {place && (
-              <span className="absolute bottom-1 inset-x-0 z-10 text-center text-caption font-semibold tabular-nums text-[var(--ink-secondary)]">
+            {previewLink && <span className="absolute -bottom-1 inset-x-0 z-20 flex justify-center">{previewLink}</span>}
+            {place && !previewLink && (
+              <span className="book-place absolute bottom-1 inset-x-0 z-10 text-center text-caption font-semibold tabular-nums text-[var(--ink-secondary)]">
                 {place}
               </span>
             )}
@@ -584,7 +608,7 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
             className="absolute inset-0 pointer-events-none"
           />
           <div className="relative z-10 flex items-center gap-8 px-9 pt-9 pb-7">
-            <div className="book3d-slot shrink-0 pr-4">{book3d('w-40 lg:w-44')}</div>
+            <div className="shrink-0 pr-4">{book3d('w-40 lg:w-44')}</div>
             <div className="flex-1 min-w-0">{heroHeaderBlock}</div>
           </div>
         </div>
@@ -617,10 +641,13 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
           )}
 
           <div>
-            <h3 className="text-sm font-bold text-[var(--ink-primary)] mb-1.5 inline-flex items-center gap-1.5">
-              <BookOpen size={15} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
-              Trama
-            </h3>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-[var(--ink-primary)] inline-flex items-center gap-1.5">
+                <BookOpen size={15} strokeWidth={1.75} className="text-[var(--brand-soft-text)]" />
+                Trama
+              </h3>
+              {isDesktop && previewLink}
+            </div>
             {synopsisState?.bookId === book.id && synopsisState.loading ? (
               <div aria-live="polite" className="space-y-2 max-w-[70ch]">
                 <p className="text-xs font-semibold text-[var(--ink-muted)]">Cerchiamo la trama…</p>
@@ -633,9 +660,7 @@ export function BookDetailSheet({ bookId, browseIds, onNavigate, onClose, onRepl
             ) : (
               <>
                 <p className="text-sm text-[var(--ink-secondary)] leading-relaxed whitespace-pre-line text-pretty max-w-[70ch]">
-                  {book.trama ||
-                    (synopsisState?.bookId === book.id ? synopsisState.text : '') ||
-                    generateFallbackSynopsis(book)}
+                  {plot}
                 </p>
                 {!book.trama && synopsisState?.bookId === book.id && synopsisState.generated && (
                   <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-micro font-bold uppercase tracking-wide">
