@@ -1368,6 +1368,51 @@ html.theme-animating *::after {
 .loan-stamp strong { font-family: 'Poppins', sans-serif; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.01em; }
 .loan-stamp-card { left: 50%; right: auto; width: 92px; margin-left: -46px; z-index: 15; }
 
+/* --- Tessera lettore (conferma email) --- */
+/* Titolo messo a fuoco dal codice, solo per chi usa il lettore di schermo */
+h1[tabindex='-1']:focus-visible { outline: none; box-shadow: none; }
+.reader-card {
+  position: relative;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--bg-card-solid);
+  box-shadow: inset 0 0 0 1px var(--border-subtle), var(--shadow-card);
+}
+.reader-card-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0.875rem;
+  background: var(--brand-fill);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.reader-card-bars {
+  height: 22px;
+  margin-top: 0.75rem;
+  opacity: 0.55;
+  background: repeating-linear-gradient(90deg, var(--ink-primary) 0 2px, transparent 2px 5px, var(--ink-primary) 5px 6px, transparent 6px 11px, var(--ink-primary) 11px 14px, transparent 14px 17px);
+  mask-image: linear-gradient(90deg, #000 0 62%, transparent 62%);
+}
+.reader-card-stamp { left: auto; right: 12px; top: 46%; width: 128px; padding: 0.45rem 0.3rem; }
+.reader-card-stamp strong { font-size: 1rem; }
+.verify-steps { counter-reset: passo; display: grid; gap: 0.625rem; margin: 1rem 0; }
+.verify-steps li { counter-increment: passo; display: flex; gap: 0.625rem; font-size: 0.875rem; line-height: 1.45; color: var(--ink-secondary); }
+.verify-steps li::before {
+  content: counter(passo);
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
+  color: var(--brand-soft-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.verify-steps strong { color: var(--ink-primary); }
+
 /* --- Roulette "Consigliami" --- */
 .roulette {
   position: fixed;

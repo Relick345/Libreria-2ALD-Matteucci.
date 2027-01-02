@@ -14,6 +14,7 @@ import { usePWAInstall } from './hooks/usePWAInstall';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { ChaosEngine } from './components/ChaosEngine';
 import { AuthScreen } from './components/AuthScreen';
+import { EmailActionScreen, VerifyEmailScreen, takeEmailAction } from './components/EmailScreens';
 import { AppShell } from './components/AppShell';
 import { CatalogoView } from './components/CatalogoView';
 import { trackCoverClick } from './lib/coverFlight';
@@ -34,6 +35,9 @@ const RadarModal = lazy(() => import('./components/modals/GodModals').then((m) =
 const SguardoDivinoModal = lazy(() =>
   import('./components/modals/GodModals').then((m) => ({ default: m.SguardoDivinoModal }))
 );
+
+// Prima di tutto: un link di conferma non deve restare nell'indirizzo.
+const openedFromEmail = isDemoMode() ? null : takeEmailAction();
 
 const TAB_ORDER = ['catalogo', 'prestiti', 'recensioni', 'proponi', 'admin', 'god'];
 const validTab = (t) => (TAB_ORDER.includes(t) ? t : null);
@@ -77,7 +81,8 @@ function TabFallback() {
 }
 
 function AppContent() {
-  const { authReady, user, isAdmin, isGod, isLoaded, touchActive } = useLibrary();
+  const { authReady, user, isAdmin, isGod, isLoaded, touchActive, pendingVerification } = useLibrary();
+  const [emailAction, setEmailAction] = useState(() => (openedFromEmail?.mode ? openedFromEmail : null));
   const { resolvedTheme } = useTheme();
   const pwa = usePWAInstall();
 
@@ -249,7 +254,9 @@ function AppContent() {
         }}
       />
 
-      {!authReady ? (
+      {emailAction ? (
+        <EmailActionScreen action={emailAction} onDone={() => setEmailAction(null)} />
+      ) : !authReady ? (
         <div className="min-h-[100svh] flex flex-col items-center justify-center bg-[var(--bg-ground)] gap-4">
           <div className="relative">
             <div
@@ -265,9 +272,11 @@ function AppContent() {
           </div>
           <p className="font-display text-sm font-semibold text-[var(--ink-secondary)]">Apertura Libreria 2ALD...</p>
         </div>
+      ) : pendingVerification ? (
+        <VerifyEmailScreen />
       ) : !user ? (
         <>
-          <AuthScreen pwa={pwa} />
+          <AuthScreen pwa={pwa} returned={openedFromEmail?.returned} />
           <InstallIOSModal
             open={pwa.showGuide}
             onClose={() => pwa.setShowGuide(false)}

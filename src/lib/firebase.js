@@ -19,6 +19,9 @@ import {
   updateProfile,
   sendPasswordResetEmail,
   sendEmailVerification,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -112,6 +115,9 @@ export {
   updateProfile,
   sendPasswordResetEmail,
   sendEmailVerification,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   collection,
   doc,
   getDoc,

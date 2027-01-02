@@ -112,14 +112,19 @@ const appError = (code, message) => Object.assign(new Error(message), { code });
  * Trova il profilo di chi accede, senza crearne: il proprio, quello a
  * cui si e' collegati, oppure quello con la stessa email nato da un
  * altro accesso (e allora li collega). Ritorna null se non ne esiste.
- * Il collegamento per email vale solo con email confermata: altrimenti
- * basterebbe registrarsi con l'email di un altro per prenderne il posto.
+ * Senza un profilo proprio serve l'email confermata: niente account
+ * finti, e nessuno entra nel profilo di un altro usando la sua email.
  */
 async function findProfile(fbUser) {
   const ownRef = doc(db, 'utenti', fbUser.uid);
   const own = await getDoc(ownRef);
   const ownData = own.exists() ? own.data() : null;
   if (ownData && !ownData.alias_di) return { uid: fbUser.uid, data: ownData, isAlias: false };
+
+  const verified = fbUser.emailVerified || (!fbUser.email && providerIdsOf(fbUser).includes('google.com'));
+  if (!verified) throw appError('libreria/da-verificare', 'Conferma la tua email per entrare.');
+  // Le regole leggono l'email confermata dal token: che sia fresco.
+  await fbUser.getIdToken(true);
 
   const email = emailOf(fbUser);
   let target = null;
@@ -140,20 +145,60 @@ async function findProfile(fbUser) {
         )[0] || null;
   }
   if (!target) return null;
-
-  const verified = fbUser.emailVerified || (!fbUser.email && providerIdsOf(fbUser).includes('google.com'));
-  if (!verified) {
-    throw appError(
-      'libreria/conferma-email',
-      'Hai già un profilo con questa email. Per sicurezza conferma che è tua: ti abbiamo mandato un’email, apri il link e poi accedi di nuovo. Oppure entra subito con Google.'
-    );
-  }
   if (!alreadyLinked) {
-    // Le regole leggono l'email confermata dal token: che sia fresco.
-    await fbUser.getIdToken(true);
     await setDoc(ownRef, aliasProfile(target.id, { email, nome: target.data().nome || 'Lettore' }));
   }
   return { uid: target.id, data: target.data(), isAlias: true };
+}
+
+/* ---- Conferma dell'email ----
+   Chi si iscrive con email e password resta in attesa: il profilo nasce
+   solo dopo il clic sul link. */
+const VERIFY_SENT_KEY = 'libreria_verifica';
+export const VERIFY_RESEND_MS = 60_000;
+
+function verifySentAt(uid) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VERIFY_SENT_KEY) || 'null');
+    return saved?.uid === uid ? Number(saved.at) || 0 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Le email riportano al sito: Firebase mostra "Continua" dopo il link. */
+async function sendMailWithReturn(send, flag) {
+  const url = `${window.location.origin}${window.location.pathname}?${flag}=1`;
+  try {
+    await send({ url });
+  } catch (err) {
+    if (!/continue-uri/.test(err.code || '')) throw err;
+    await send();
+  }
+}
+
+async function pendingVerificationOf(fbUser, { send = false } = {}) {
+  let sentAt = verifySentAt(fbUser.uid) || 0;
+  let sendError = '';
+  if (send && Date.now() - sentAt >= VERIFY_RESEND_MS) {
+    try {
+      await sendMailWithReturn((settings) => sendEmailVerification(fbUser, settings), 'confermata');
+      sentAt = Date.now();
+    } catch (err) {
+      sendError =
+        err.code === 'auth/too-many-requests'
+          ? 'Hai chiesto troppe email in poco tempo. Aspetta qualche minuto e riprova.'
+          : isNetworkError(err)
+            ? 'Connessione assente o lenta: l’email non è partita.'
+            : 'Non siamo riusciti a mandare l’email. Riprova tra poco.';
+    }
+  }
+  try {
+    localStorage.setItem(VERIFY_SENT_KEY, JSON.stringify({ uid: fbUser.uid, at: sentAt }));
+  } catch {
+    // storage non disponibile: resta solo il conto alla rovescia in pagina
+  }
+  return { email: emailOf(fbUser), nome: fbUser.displayName || '', sentAt, sendError };
 }
 
 /** Uid del profilo gia' noto su questo dispositivo: apre subito, anche offline. */
@@ -361,6 +406,9 @@ export function LibraryProvider({ children }) {
   // mentre loginWithGoogle sta ancora decidendo se e' richiesta.
   const authFlowInProgressRef = useRef(false);
   const startSessionRef = useRef(() => {});
+  const openSessionRef = useRef(null);
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const [authPrefill, setAuthPrefill] = useState(null);
   const sessionAuthUidRef = useRef(null);
   // Accessi collegati (uid accesso -> uid profilo), nascosti dagli elenchi.
   const aliasesRef = useRef(new Map());
@@ -467,6 +515,7 @@ export function LibraryProvider({ children }) {
       sessionAuthUidRef.current = null;
       isLoadedRef.current = false;
       setUser(null);
+      setPendingVerification(null);
       setAuthMethods([]);
       setPasswordSetup(null);
       setIsLoaded(false);
@@ -499,7 +548,11 @@ export function LibraryProvider({ children }) {
         toast.error("Il tuo account è stato rimosso dall'amministratore.");
       } catch (err) {
         if (isNetworkError(err)) return;
-        toast.error(err.message);
+        toast.error(
+          err.code === 'libreria/da-verificare'
+            ? "Il tuo account è stato rimosso dall'amministratore."
+            : err.message
+        );
       }
       signOut(auth).catch(() => {});
     };
@@ -514,15 +567,32 @@ export function LibraryProvider({ children }) {
       // Durante un accesso decide la funzione di accesso: l'app si apre
       // solo a profilo trovato, mai "dentro e poi fuori".
       if (authFlowInProgressRef.current || sessionAuthUidRef.current === fbUser.uid) return;
+      const eraInAttesa = verifySentAt(fbUser.uid) !== null;
       let profileUid = await cachedProfileUid(fbUser);
+      let inAttesa = false;
       if (!profileUid) {
         try {
           profileUid = (await findProfile(fbUser))?.uid || null;
         } catch (err) {
-          if (isNetworkError(err)) profileUid = fbUser.uid;
+          if (err.code === 'libreria/da-verificare' || (eraInAttesa && isNetworkError(err))) inAttesa = true;
+          else if (isNetworkError(err)) profileUid = fbUser.uid;
         }
       }
       if (run !== authRun || authFlowInProgressRef.current) return;
+      if (inAttesa) {
+        const attesa = await pendingVerificationOf(fbUser);
+        if (run !== authRun) return;
+        endSession();
+        setPendingVerification(attesa);
+        return;
+      }
+      if (!profileUid && eraInAttesa) {
+        // Email confermata mentre il sito era chiuso (o dal link, che
+        // riapre qui): si crea il profilo e si entra.
+        endSession();
+        openSessionRef.current?.(fbUser);
+        return;
+      }
       if (profileUid) startSession(fbUser, profileUid);
       else endSession(); // nessun profilo: schermata di accesso, senza disconnettere le altre schede
     });
@@ -532,6 +602,13 @@ export function LibraryProvider({ children }) {
       sessionAuthUidRef.current = fbUser.uid;
       isLoadedRef.current = false;
       setUser(sessionUserOf(fbUser, profileUid));
+      setPendingVerification(null);
+      setAuthPrefill(null);
+      try {
+        localStorage.removeItem(VERIFY_SENT_KEY);
+      } catch {
+        // storage non disponibile
+      }
       setAuthMethods(providerIdsOf(fbUser));
       setIsLoaded(false);
       setBooksLoaded(false);
@@ -842,8 +919,12 @@ export function LibraryProvider({ children }) {
       startSessionRef.current(fbUser, found.uid);
       return { ...found, created, passwordLost };
     } catch (err) {
-      if (err.code === 'libreria/conferma-email') await sendEmailVerification(fbUser).catch(() => {});
-      await signOut(auth).catch(() => {});
+      if (err.code === 'libreria/da-verificare') {
+        setPendingVerification(await pendingVerificationOf(fbUser, { send: true }));
+        return { pending: true };
+      }
+      // In attesa di conferma senza rete: si resta dove si e'.
+      if (!isNetworkError(err) || verifySentAt(fbUser.uid) === null) await signOut(auth).catch(() => {});
       if (err.code === 'permission-denied' && !fbUser.email) {
         throw new Error(
           'Google non ci dice la tua email confermata, quindi non possiamo aprire il tuo profilo. Entra con email e password e avvisa chi gestisce la libreria.'
@@ -855,6 +936,49 @@ export function LibraryProvider({ children }) {
       if (isNetworkError(err)) throw new Error('Connessione assente o lenta: riprova tra poco.');
       throw err;
     }
+  };
+
+  openSessionRef.current = (fbUser) =>
+    withAuthFlow(async () => {
+      try {
+        await openSession(fbUser, { nome: fbUser.displayName });
+        toast.success('Email confermata! Benvenuto in Libreria 2ALD.');
+      } catch (err) {
+        toast.error(err.message);
+      }
+    });
+
+  /** True se il link e' stato aperto, da qualunque dispositivo. */
+  const checkEmailVerified = async () => {
+    const fbUser = auth.currentUser;
+    if (!fbUser) return false;
+    try {
+      if (!fbUser.emailVerified) await fbUser.reload();
+      return auth.currentUser?.emailVerified === true;
+    } catch (err) {
+      if (['auth/user-token-expired', 'auth/user-not-found', 'auth/user-disabled'].includes(err.code)) {
+        await signOut(auth).catch(() => {});
+        throw new Error('Accesso scaduto: entra di nuovo con email e password.');
+      }
+      if (isNetworkError(err)) throw new Error('Connessione assente o lenta: riprova tra poco.');
+      throw new Error('Controllo non riuscito: riprova tra poco.');
+    }
+  };
+
+  const enterVerified = async () => {
+    if (auth.currentUser && !authFlowInProgressRef.current) await openSessionRef.current(auth.currentUser);
+  };
+
+  const resendPendingVerification = async () => {
+    if (!auth.currentUser) return;
+    setPendingVerification(await pendingVerificationOf(auth.currentUser, { send: true }));
+  };
+
+  /** Email sbagliata: si torna all'iscrizione con il nome gia' scritto. */
+  const changePendingEmail = async () => {
+    // Prima di uscire: la schermata di accesso lo legge quando si apre.
+    setAuthPrefill({ nome: pendingVerification?.nome || '', email: pendingVerification?.email || '' });
+    await logout();
   };
 
   const syncAuthMethods = async (fbUser) => {
@@ -931,14 +1055,9 @@ export function LibraryProvider({ children }) {
           throw error;
         }
       }
-      if (isNew) await updateProfile(cred.user, { displayName: cleanNome }).catch(() => {});
-      const { created } = await openSession(cred.user, { nome: cleanNome });
-      if (isNew) sendEmailVerification(cred.user).catch(() => {});
-      toast.success(
-        created
-          ? "Account creato! Apri l'email che ti abbiamo mandato e conferma l'indirizzo."
-          : 'Avevi già un account: sei entrato in quello.'
-      );
+      if (isNew || !cred.user.emailVerified) await updateProfile(cred.user, { displayName: cleanNome }).catch(() => {});
+      const { pending } = await openSession(cred.user, { nome: cleanNome });
+      if (!pending) toast.success('Avevi già un account: sei entrato in quello.');
     });
   };
 
@@ -986,6 +1105,7 @@ export function LibraryProvider({ children }) {
         throw new Error(error.message || "Impossibile completare l'accesso con Google.");
       }
       const session = await openSession(cred.user);
+      if (session.pending) return;
       toast.success(
         session.created
           ? 'Accesso con Google completato! Benvenuto in Libreria 2ALD.'
@@ -1024,7 +1144,8 @@ export function LibraryProvider({ children }) {
       }
       pendingGoogleCredRef.current = null;
       setPendingGoogleLink(null);
-      await openSession(cred.user);
+      const { pending } = await openSession(cred.user);
+      if (pending) return;
       if (linked) {
         toast.success('Google collegato! Ora entri nello stesso account con Google o con la password.');
       } else {
@@ -1144,7 +1265,7 @@ export function LibraryProvider({ children }) {
   const resetPassword = async (email) => {
     const cleanEmail = normalizeEmail(await verifyEmailRealDomain(email));
     try {
-      await sendPasswordResetEmail(auth, cleanEmail);
+      await sendMailWithReturn((settings) => sendPasswordResetEmail(auth, cleanEmail, settings), 'reimpostata');
       toast.success(`Email di recupero inviata a ${cleanEmail}. Controlla anche lo spam.`);
       return cleanEmail;
     } catch (error) {
@@ -1167,7 +1288,7 @@ export function LibraryProvider({ children }) {
   const resendVerificationEmail = async () => {
     if (!auth.currentUser) throw new Error('Devi accedere prima.');
     try {
-      await sendEmailVerification(auth.currentUser);
+      await sendMailWithReturn((settings) => sendEmailVerification(auth.currentUser, settings), 'confermata');
       toast.success('Email di verifica inviata! Controlla la tua casella e lo spam.');
     } catch (error) {
       if (error.code === 'auth/too-many-requests') {
@@ -2227,6 +2348,12 @@ export function LibraryProvider({ children }) {
     linkGoogleAccount,
     resetPassword,
     resendVerificationEmail,
+    pendingVerification,
+    checkEmailVerified,
+    enterVerified,
+    resendPendingVerification,
+    changePendingEmail,
+    authPrefill,
     logout,
     saveProfile,
     richiediPrestito,

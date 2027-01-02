@@ -99,7 +99,7 @@ function getInitialRememberMe() {
   }
 }
 
-export function AuthScreen({ pwa }) {
+export function AuthScreen({ pwa, returned }) {
   const {
     login,
     register,
@@ -108,11 +108,12 @@ export function AuthScreen({ pwa }) {
     pendingGoogleLink,
     completePendingGoogleLink,
     cancelPendingGoogleLink,
+    authPrefill,
   } = useLibrary();
   const { resolvedTheme, toggleQuickTheme } = useTheme();
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'reset'
-  const [nome, setNome] = useState('');
-  const [email, setEmail] = useState('');
+  const [mode, setMode] = useState(authPrefill ? 'register' : 'login'); // 'login' | 'register' | 'reset'
+  const [nome, setNome] = useState(authPrefill?.nome || '');
+  const [email, setEmail] = useState(authPrefill?.email || '');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(getInitialRememberMe);
   const [showPwd, setShowPwd] = useState(false);
@@ -395,6 +396,18 @@ export function AuthScreen({ pwa }) {
                   <span>Torna ad Accedi</span>
                 </button>
               </div>
+            )}
+
+            {returned && mode === 'login' && (
+              <p
+                role="status"
+                className="mb-4 rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] px-3 py-2.5 text-xs font-semibold leading-relaxed flex items-start gap-2"
+              >
+                <MailCheck size={16} strokeWidth={2} className="shrink-0 mt-0.5" aria-hidden="true" />
+                {returned === 'confermata'
+                  ? 'Email confermata. Accedi qui, oppure torna dove ti stavi iscrivendo: lì entri da solo.'
+                  : 'Password cambiata. Accedi con quella nuova.'}
+              </p>
             )}
 
             {/* Collegamento Google a un account email+password esistente */}
