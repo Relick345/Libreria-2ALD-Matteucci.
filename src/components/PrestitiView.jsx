@@ -19,13 +19,15 @@ import {
   CalendarClock,
   AlarmClock,
   Send,
+  Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLibrary } from '../hooks/useLibrary';
-import { DAY_MS, formatShortDate, giorniAllaScadenza, isScaduto, scadenzaLabel, toMillis, waitlistPosition } from '../lib/utils';
+import { DAY_MS, formatShortDate, giorniAllaScadenza, isProroga, isRestituzione, isScaduto, restituzioneInAttesa, scadenzaLabel, toMillis, waitlistPosition } from '../lib/utils';
 import { sendReminder } from '../lib/remind';
 import { downloadLoanIcs, googleCalendarUrl } from '../lib/calendar';
 import { BookAuraStage, BookCover } from './BookCover';
+import { LoanStamp } from './Book3D';
 import { AnimatedNumber } from './AnimatedNumber';
 
 const plural = (n, singolare, plurale) => (n === 1 ? singolare : plurale);
@@ -92,11 +94,15 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
     myRequests,
     now,
     richiediProroga,
+    richiediRestituzione,
     annullaRichiesta,
     toggleWaitlist,
   } = useLibrary();
   const reduceMotion = useReducedMotion();
   const [prorogaInInvio, setProrogaInInvio] = useState(null);
+  const [resoInInvio, setResoInInvio] = useState(null);
+  // Il timbro cade solo su chi ha appena premuto, non a ogni visita.
+  const [appenaResi, setAppenaResi] = useState(() => new Set());
   const [prorogheInviate, setProrogheInviate] = useState(() => new Set());
 
   const inPrestito = books.filter((b) => b.noleggiato_da_uid === user?.uid);
@@ -121,7 +127,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
     prorogheInviate.has(libroId) ||
     requests.some(
       (r) =>
-        r.tipo === 'proroga' &&
+        isProroga(r) &&
         r.libroId === libroId &&
         r.richiedente_uid === user?.uid &&
         r.stato === 'in_attesa'
@@ -141,6 +147,25 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
     }
   };
 
+  const handleReso = async (book) => {
+    if (resoInInvio) return;
+    setResoInInvio(book.id);
+    try {
+      await richiediRestituzione(book.id);
+      setAppenaResi((prev) => new Set(prev).add(book.id));
+      // La proroga in attesa decade: se la restituzione viene annullata si puo' richiedere.
+      setProrogheInviate((prev) => {
+        const next = new Set(prev);
+        next.delete(book.id);
+        return next;
+      });
+    } catch (err) {
+      toast.error(err.message || 'Non sono riuscito a segnarlo. Riprova.');
+    } finally {
+      setResoInInvio(null);
+    }
+  };
+
   const handleAnnulla = async (reqId) => {
     try {
       await annullaRichiesta(reqId);
@@ -151,7 +176,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
 
   const scadenzeUrgenti = inPrestito.filter((b) => {
     const g = giorniAllaScadenza(b.scadenza, now);
-    return g !== null && g <= 3;
+    return g !== null && g <= 3 && !restituzioneInAttesa(requests, b);
   }).length;
 
   const hasAnything =
@@ -260,12 +285,13 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             {inPrestito.map((b) => {
-              const scaduto = isScaduto(b.scadenza, now);
+              const reso = restituzioneInAttesa(requests, b);
+              const scaduto = !reso && isScaduto(b.scadenza, now);
               const giorni = giorniAllaScadenza(b.scadenza, now);
-              const scadePresto = !scaduto && giorni !== null && giorni <= 3;
+              const scadePresto = !reso && !scaduto && giorni !== null && giorni <= 3;
               const remainingDays = Math.max(0, (toMillis(b.scadenza) - now) / DAY_MS);
               const progressRatio = scaduto ? 1 : Math.min(1, Math.max(0.05, remainingDays / 45));
-              const puoChiedereProroga = scaduto || (giorni !== null && giorni <= 7);
+              const puoChiedereProroga = !reso && (scaduto || (giorni !== null && giorni <= 7));
               const prorogaChiesta = prorogaGiaChiesta(b.id);
               const prorogaInvio = prorogaInInvio === b.id;
               return (
@@ -284,7 +310,8 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       : ''
                   }`}
                 >
-                  <div className="flex gap-2.5 sm:gap-3.5 items-center">
+                  <div className="relative flex gap-2.5 sm:gap-3.5 items-center">
+                    {reso && <LoanStamp label="Reso" fresh={appenaResi.has(b.id)} className="returned-stamp" />}
                     <BookAuraStage
                       src={b.copertina}
                       title={b.titolo}
@@ -318,7 +345,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     </div>
                   </div>
 
-                  <div
+                  {!reso && <div
                     className={`rounded-xl sm:rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 space-y-1.5 sm:space-y-2 ${
                       scaduto
                         ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]'
@@ -365,9 +392,9 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                         className="w-full h-full rounded-full"
                       />
                     </div>
-                  </div>
+                  </div>}
 
-                  {!scaduto && giorni !== null && <CalendarReminder book={b} />}
+                  {!reso && !scaduto && giorni !== null && <CalendarReminder book={b} />}
 
                   {puoChiedereProroga && (
                     <button
@@ -405,6 +432,36 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       )}
                     </button>
                   )}
+
+                  {reso ? (
+                    <div onClick={(e) => e.stopPropagation()} className="cursor-default space-y-2">
+                      <p role="status" className="rounded-xl bg-[var(--ok-soft)] text-[var(--ok-text)] px-3 py-2.5 text-xs sm:text-sm font-semibold text-pretty">
+                        Hai detto di averlo restituito. Manca la conferma dell’admin.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleAnnulla(reso.id)}
+                        aria-label={`Ce l’ho ancora: ${b.titolo}`}
+                        className="w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold text-[var(--ink-secondary)] btn-press"
+                      >
+                        Ce l’ho ancora
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={resoInInvio === b.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleReso(b);
+                      }}
+                      aria-label={`L’ho restituito: ${b.titolo}`}
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs sm:text-sm font-bold btn-press"
+                    >
+                      <Undo2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                      {resoInInvio === b.id ? 'Un attimo…' : 'L’ho restituito'}
+                    </button>
+                  )}
                 </motion.div>
               );
             })}
@@ -432,6 +489,8 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                   >
                     {r.tipo === 'nuovo_libro'
                       ? 'Proposta libro'
+                      : isRestituzione(r)
+                      ? 'Restituzione'
                       : r.tipo === 'proroga'
                       ? `Richiesta proroga${r.giorni_richiesti ? ` · +${r.giorni_richiesti} giorni` : ''}`
                       : 'Richiesta prestito'}
@@ -529,9 +588,13 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                     {r.tipo === 'nuovo_libro'
                       ? 'Proposta'
                       : r.tipo === 'proroga'
-                        ? 'Proroga'
+                        ? isRestituzione(r)
+                          ? 'Restituzione'
+                          : 'Proroga'
                         : 'Prestito'}{' '}
-                    {r.stato === 'approvato' ? 'approvata' : 'rifiutata'}
+                    {isRestituzione(r)
+                      ? r.stato === 'approvato' ? 'confermata' : 'non confermata'
+                      : r.stato === 'approvato' ? 'approvata' : 'rifiutata'}
                   </span>
                   <p
                     title={r.tipo === 'nuovo_libro' ? r.dati?.titolo : r.titolo}
@@ -741,7 +804,7 @@ export function PrestitiView({ onSelectBook, onOpenReview, onOpenEditBook, onGoC
                       </span>
                     </div>
                   </div>
-                  {b.stato === 'noleggiato' && b.noleggiato_da_uid !== user?.uid && (
+                  {b.stato === 'noleggiato' && b.noleggiato_da_uid !== user?.uid && !restituzioneInAttesa(requests, b) && (
                     <button
                       type="button"
                       onClick={() => sendReminder(b, b.noleggiato_da, now)}

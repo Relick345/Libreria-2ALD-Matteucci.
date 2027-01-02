@@ -23,6 +23,9 @@ import {
   formatShortDate,
   isScaduto,
   resolveUser,
+  isProroga as isRichiestaProroga,
+  isRestituzione,
+  restituzioneInAttesa,
   scadenzaLabel,
   toMillis,
   groupDuplicateUsers,
@@ -43,7 +46,7 @@ function RequestCard({ id, outcome, children }) {
   const present = useIsPresent();
   const reduce = useReducedMotion();
   const stamp = !present && outcome.current?.id === id ? outcome.current.label : '';
-  const side = stamp === 'Approvato' ? 1 : -1;
+  const side = outcome.current?.ok ? 1 : -1;
   return (
     <motion.div
       layout={reduce ? false : 'position'}
@@ -77,6 +80,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
     approvaProposta,
     approvaPrestito,
     rifiutaRichiesta,
+    confermaRestituzione,
     restituisciLibro,
     prolungaPrestito,
     eliminaLibro,
@@ -244,7 +248,8 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
             <AnimatePresence>
             {sortedRequests.map((r) => {
               const isBookProposal = r.tipo === 'nuovo_libro';
-              const isProroga = r.tipo === 'proroga';
+              const isProroga = isRichiestaProroga(r);
+              const isReso = isRestituzione(r);
               const busy = busyReqId === r.id;
               const libro = r.libroId ? books.find((b) => b.id === r.libroId) : null;
               const altreRichieste = r.libroId
@@ -262,7 +267,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             : 'bg-[var(--ok-soft)] text-[var(--ok-text)]'
                         }`}
                       >
-                        {isBookProposal ? 'Nuovo libro' : isProroga ? `Proroga +${r.giorni_richiesti || 14} giorni` : 'Prestito'}
+                        {isBookProposal ? 'Nuovo libro' : isReso ? 'Restituzione' : isProroga ? `Proroga +${r.giorni_richiesti || 14} giorni` : 'Prestito'}
                       </span>
                       <span className="text-xs text-[var(--ink-muted)]">Da: {r.richiedente}</span>
                     </div>
@@ -287,11 +292,22 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                         </div>
                       </div>
                     ) : (
-                      <div>
+                      <div className="flex gap-3 items-start">
+                        {libro && (
+                          <BookCover
+                            src={libro.copertina}
+                            title={libro.titolo}
+                            author={libro.autore}
+                            compact
+                            className="w-12 aspect-[2/3] rounded-lg shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
                         <h3 className="font-display font-bold text-base text-[var(--ink-primary)]">{r.titolo}</h3>
                         <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                          Richiesto da <span className="font-semibold text-[var(--ink-primary)]">{r.richiedente}</span>
+                          {isReso ? 'Dice di averlo restituito:' : 'Richiesto da'} <span className="font-semibold text-[var(--ink-primary)]">{r.richiedente}</span>
                         </p>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -311,7 +327,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                           <strong className="text-[var(--ok-text)]">disponibile</strong>
                         )}
                       </p>
-                      {r.data && <p>Richiesta del {formatDateTime(r.data)}</p>}
+                      {r.data && <p>{isReso ? 'Segnalato il' : 'Richiesta del'} {formatDateTime(r.data)}</p>}
                       {altreRichieste.length > 0 && (
                         <p>
                           Altre {altreRichieste.length}{' '}
@@ -332,10 +348,23 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={async () => {
-                        if (isBookProposal) {
+                      onClick={async (e) => {
+                        if (isReso) {
+                          const button = e.currentTarget;
+                          const cover = coverNear(button);
                           setBusyReqId(r.id);
-                          outcomeRef.current = { id: r.id, label: 'Approvato' };
+                          outcomeRef.current = { id: r.id, label: 'Ricevuto', ok: true };
+                          try {
+                            await confermaRestituzione(r.id);
+                            flyToShelf(cover, button);
+                          } catch (err) {
+                            toast.error(err.message || 'Errore conferma');
+                          } finally {
+                            setBusyReqId(null);
+                          }
+                        } else if (isBookProposal) {
+                          setBusyReqId(r.id);
+                          outcomeRef.current = { id: r.id, label: 'Approvato', ok: true };
                           try {
                             await approvaProposta(r.id);
                           } catch (e) {
@@ -350,14 +379,14 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                       className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-sm font-bold btn-press disabled:opacity-60"
                     >
                       <Check size={14} strokeWidth={2.2} />
-                      {busy ? 'Attendi…' : 'Approva'}
+                      {busy ? 'Attendi…' : isReso ? 'Ricevuto' : 'Approva'}
                     </button>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={async () => {
                         setBusyReqId(r.id);
-                        outcomeRef.current = { id: r.id, label: 'Rifiutato' };
+                        outcomeRef.current = { id: r.id, label: isReso ? 'Non ricevuto' : 'Rifiutato' };
                         try {
                           await rifiutaRichiesta(r.id);
                         } catch (e) {
@@ -369,7 +398,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                       className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded-xl bg-[var(--danger-soft)] text-[var(--danger-text)] text-sm font-bold btn-press disabled:opacity-60"
                     >
                       <X size={14} strokeWidth={2.2} />
-                      Rifiuta
+                      {isReso ? 'Non ricevuto' : 'Rifiuta'}
                     </button>
                   </div>
                 </RequestCard>
@@ -426,6 +455,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {filteredBooks.map((b) => {
                 const scaduto = b.stato === 'noleggiato' && isScaduto(b.scadenza, now);
+                const reso = restituzioneInAttesa(requests, b);
                 const borrower =
                   b.stato === 'noleggiato'
                     ? resolveUser(b.noleggiato_da_uid, b.noleggiato_da, null, null, usersMap)
@@ -468,7 +498,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               scaduto ? 'text-[var(--danger-text)]' : 'text-[var(--warn-text)]'
                             }`}
                           >
-                            {scadenzaLabel(b.scadenza, now)}
+                            {reso ? 'reso, da confermare' : scadenzaLabel(b.scadenza, now)}
                           </p>
                         </div>
                       ) : (
@@ -506,6 +536,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                               onClick={async (e) => {
                                 const button = e.currentTarget;
                                 const cover = coverNear(button);
+                                if (reso) outcomeRef.current = { id: reso.id, label: 'Ricevuto', ok: true };
                                 const ok = await confirm({
                                   title: 'Libro restituito?',
                                   message: `"${b.titolo}" verrà segnato come letto e tornerà disponibile.`,
@@ -525,7 +556,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
                             >
                               <Undo2 size={14} aria-hidden="true" /> Restituito
                             </button>
-                            {b.noleggiato_da_uid !== user?.uid && (
+                            {b.noleggiato_da_uid !== user?.uid && !reso && (
                               <button
                                 type="button"
                                 onClick={() => sendReminder(b, borrower?.nome, now)}
@@ -925,7 +956,7 @@ export function AdminView({ onOpenEditBook, onOpenSguardo }) {
         request={approvingLoanReq}
         onConfirm={async (reqId, days) => {
           setBusyReqId(reqId);
-          outcomeRef.current = { id: reqId, label: 'Approvato' };
+          outcomeRef.current = { id: reqId, label: 'Approvato', ok: true };
           try {
             await approvaPrestito(reqId, days);
           } catch (e) {

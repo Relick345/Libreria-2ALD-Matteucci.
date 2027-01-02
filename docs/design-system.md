@@ -29,6 +29,7 @@ Si muove il libro, non la pagina. Ogni animazione risponde a un gesto e mostra c
 | Invia la proposta | Il libro salta nello zaino | `flyToBackpack` |
 | Richiedi | Timbro sulla copertina | `LoanStamp` |
 | Gestisci una richiesta (admin) | Timbro, poi la scheda esce di lato | `RequestCard` |
+| Dichiari un libro restituito | Timbro "Reso" sulla copertina | `LoanStamp`, `.returned-stamp` |
 | Segna un libro restituito | Il libro torna sullo scaffale della dock | `flyToShelf` |
 | Consigliami | Lo scaffale scorre e si ferma | `BookRoulette` |
 | Inclina il telefono | Il libro 3D lo segue (Android) | `Book3D` |

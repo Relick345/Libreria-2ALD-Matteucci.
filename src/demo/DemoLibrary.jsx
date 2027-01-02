@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { isProroga, isRestituzione } from '../lib/utils';
 import { toast } from 'sonner';
 import { LibraryContext } from '../hooks/useLibrary';
 
@@ -145,7 +146,7 @@ export function DemoLibraryProvider({ children }) {
       let giaChiesta = false;
       setRequests((prev) => {
         giaChiesta = prev.some(
-          (r) => r.tipo === 'proroga' && r.libroId === libroId && r.richiedente_uid === user.uid && r.stato === 'in_attesa'
+          (r) => isProroga(r) && r.libroId === libroId && r.richiedente_uid === user.uid && r.stato === 'in_attesa'
         );
         if (giaChiesta) return prev;
         return [
@@ -172,6 +173,15 @@ export function DemoLibraryProvider({ children }) {
     },
     [books, user.uid]
   );
+
+  const richiediRestituzione = async (libroId) => {
+    const book = books.find((b) => b.id === libroId);
+    setRequests((prev) => [
+      ...prev.filter((r) => !(r.libroId === libroId && r.tipo === 'proroga' && r.richiedente_uid === user.uid)),
+      { id: `req-reso-${Date.now()}`, tipo: 'proroga', restituzione: true, stato: 'in_attesa', libroId, titolo: book?.titolo, richiedente: 'Riccardo', richiedente_uid: user.uid, data: Date.now() },
+    ]);
+    toast.success("Segnato: appena l'admin conferma, il libro torna libero (demo)");
+  };
 
   const chiudiRichiesta = async (reqId) => {
     setRequests((prev) => prev.filter((x) => x.id !== reqId));
@@ -221,6 +231,7 @@ export function DemoLibraryProvider({ children }) {
     saveProfile: demoNoop,
     richiediPrestito,
     richiediProroga,
+    richiediRestituzione,
     annullaRichiesta: async (reqId) => {
       setRequests((prev) => prev.filter((r) => r.id !== reqId));
       setWaitlist((prev) => prev.filter((r) => r.id !== reqId));
@@ -252,7 +263,17 @@ export function DemoLibraryProvider({ children }) {
       await chiudiRichiesta(reqId);
     },
     rifiutaRichiesta: chiudiRichiesta,
+    confermaRestituzione: async (reqId) => {
+      const req = requests.find((x) => x.id === reqId);
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === req?.libroId ? { ...b, stato: 'disponibile', noleggiato_da: null, noleggiato_da_uid: null, scadenza: null } : b
+        )
+      );
+      await chiudiRichiesta(reqId);
+    },
     restituisciLibro: async (libroId) => {
+      setRequests((prev) => prev.filter((r) => !(isRestituzione(r) && r.libroId === libroId)));
       setBooks((prev) =>
         prev.map((b) =>
           b.id === libroId ? { ...b, stato: 'disponibile', noleggiato_da: null, noleggiato_da_uid: null, scadenza: null } : b

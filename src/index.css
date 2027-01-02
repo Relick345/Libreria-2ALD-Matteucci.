@@ -1561,3 +1561,8 @@ html.theme-animating *::after {
   .app-header.chrome-translucent { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .mobile-floating-dock { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 }
+
+/* Timbro "Reso" sulla copertina in Miei Libri */
+.returned-stamp { left: 2px; right: auto; width: 64px; top: 50%; }
+.request-stamp { width: 172px; margin-left: -86px; }
+.request-stamp strong { white-space: nowrap; }

@@ -46,6 +46,9 @@ import {
   compressImage,
   validateRegistrationInput,
   verifyEmailRealDomain,
+  isProroga,
+  isRestituzione,
+  restituzioneInAttesa,
 } from '../lib/utils';
 
 export const LibraryContext = createContext(null);
@@ -1241,7 +1244,7 @@ export function LibraryProvider({ children }) {
     if (
       requests.some(
         (r) =>
-          r.tipo === 'proroga' &&
+          isProroga(r) &&
           r.libroId === libroId &&
           r.richiedente_uid === user.uid &&
           r.stato === 'in_attesa' &&
@@ -1284,6 +1287,37 @@ export function LibraryProvider({ children }) {
       return;
     }
     toast.success(`Proroga richiesta per «${titolo}»: decide l'amministratore`);
+  };
+
+  // "L'ho restituito": chi ha il libro lo dichiara, l'admin conferma.
+  const richiediRestituzione = async (libroId) => {
+    if (!user) throw new Error('Devi accedere per segnalare la restituzione.');
+    const reqRef = doc(db, 'richieste', `restituzione_${user.uid}_${libroId}`);
+    await runTransaction(db, async (tx) => {
+      const [bookSnap, reqSnap] = await Promise.all([tx.get(doc(db, 'libri', libroId)), tx.get(reqRef)]);
+      if (!bookSnap.exists()) throw new Error('Questo libro non esiste più nel catalogo.');
+      const book = bookSnap.data();
+      if (book.noleggiato_da_uid !== user.uid) {
+        throw new Error('Questo libro non risulta più in prestito a te.');
+      }
+      if (reqSnap.exists() && reqSnap.data().stato === 'in_attesa') return;
+      tx.set(reqRef, {
+        tipo: 'proroga',
+        restituzione: true,
+        stato: 'in_attesa',
+        libroId,
+        titolo: book.titolo || '',
+        richiedente: userData.nome || user.displayName || 'Utente',
+        richiedente_uid: user.uid,
+        data: serverTimestamp(),
+      });
+    });
+    // Chi ha reso il libro non ha più bisogno della proroga in attesa.
+    const proroga = requests.find(
+      (r) => isProroga(r) && r.libroId === libroId && r.richiedente_uid === user.uid && r.stato === 'in_attesa'
+    );
+    if (proroga) await deleteDoc(doc(db, 'richieste', proroga.id)).catch(() => {});
+    toast.success("Segnato: appena l'admin conferma, il libro torna libero");
   };
 
   // Annulla una propria richiesta in attesa / esce dalla coda.
@@ -1510,7 +1544,7 @@ export function LibraryProvider({ children }) {
       const reqSnap = await tx.get(reqRef);
       if (!reqSnap.exists()) throw new Error('Richiesta non trovata: forse è già stata gestita.');
       const req = reqSnap.data();
-      if (req.tipo !== 'prestito' && req.tipo !== 'proroga') {
+      if ((req.tipo !== 'prestito' && req.tipo !== 'proroga') || req.restituzione) {
         throw new Error('Questa richiesta non è un prestito né una proroga.');
       }
       if (req.stato !== 'in_attesa') {
@@ -1587,6 +1621,36 @@ export function LibraryProvider({ children }) {
     toast.info('Richiesta rifiutata');
   };
 
+  // L'admin ha il libro in mano: chiude il prestito e la segnalazione.
+  const confermaRestituzione = async (reqId) => {
+    const reqRef = doc(db, 'richieste', reqId);
+    let esito = null;
+    await runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) throw new Error('Segnalazione non trovata: forse è già stata gestita.');
+      const req = reqSnap.data();
+      if (!isRestituzione(req)) throw new Error('Questa non è una restituzione.');
+      if (req.stato !== 'in_attesa') throw new Error('Restituzione già gestita: niente da fare.');
+      const bookRef = doc(db, 'libri', req.libroId);
+      const bookSnap = await tx.get(bookRef);
+      const ancoraSuo = bookSnap.exists() && bookSnap.data().noleggiato_da_uid === req.richiedente_uid;
+      // Se nel frattempo il libro e' passato ad altri, non si tocca.
+      if (ancoraSuo) {
+        tx.update(bookRef, { stato: 'disponibile', noleggiato_da: null, noleggiato_da_uid: null, scadenza: null });
+      }
+      tx.update(reqRef, { stato: 'approvato' });
+      esito = { ...req, ancoraSuo };
+    });
+    if (esito.ancoraSuo) {
+      await updateDoc(doc(db, 'utenti', esito.richiedente_uid), {
+        libri_letti: arrayUnion(esito.libroId),
+      }).catch(() => {});
+      toast.success('Libro restituito e tornato disponibile');
+    } else {
+      toast.info('Il prestito era già chiuso: segnalazione archiviata');
+    }
+  };
+
   const restituisciLibro = async (libroId) => {
     const b = books.find((x) => x.id === libroId);
     if (b?.noleggiato_da_uid) {
@@ -1600,6 +1664,8 @@ export function LibraryProvider({ children }) {
       noleggiato_da_uid: null,
       scadenza: null,
     });
+    const segnalata = restituzioneInAttesa(requests, b);
+    if (segnalata) await updateDoc(doc(db, 'richieste', segnalata.id), { stato: 'approvato' }).catch(() => {});
     toast.success('Libro restituito e tornato disponibile');
   };
 
@@ -1941,6 +2007,7 @@ export function LibraryProvider({ children }) {
     for (const r of [...requests]) {
       try {
         if (r.tipo === 'nuovo_libro') await approvaProposta(r.id);
+        else if (isRestituzione(r)) await confermaRestituzione(r.id);
         else await approvaPrestito(r.id, r.tipo === 'proroga' ? r.giorni_richiesti : 30);
         ok += 1;
       } catch {
@@ -2049,6 +2116,8 @@ export function LibraryProvider({ children }) {
     saveProfile,
     richiediPrestito,
     richiediProroga,
+    richiediRestituzione,
+    confermaRestituzione,
     annullaRichiesta,
     toggleWaitlist,
     inviaProposta,
